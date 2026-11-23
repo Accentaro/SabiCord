@@ -56,7 +56,7 @@ public final class Recolour implements OpVisitor {
                 long value = OpWalker.readI64(bytes, at);
                 if ((value >>> 32) != 0 || notColour.contains(prop)) return;
                 Long to = current.map(role, value);
-                if (to != null) batch.put64(at, to);
+                if (to != null) batch.put64(at, "bg".equals(role) ? solid(current, to) : to);
                 else diagnostics.unmapped(prop, value);
                 return;
             }
@@ -79,6 +79,23 @@ public final class Recolour implements OpVisitor {
             }
             default:
         }
+    }
+
+    /**
+     * A background the guest drew opaque stays opaque. Themes may give surfaces some transparency to show artwork
+     * through them (Valenced draws them over its artwork), but Phoenix stacks sheets, menus and the chat box over other
+     * content, which would show through. So a translucent theme colour is laid over the theme's base colour.
+     */
+    private static long solid(CompiledTheme theme, long colour) {
+        long alpha = (colour >>> 24) & 0xff;
+        if (alpha == 0xff) return colour;
+        long floor = theme.token("BACKGROUND_BASE_LOWEST", 0xff000000) & 0xffffffffL;
+        long out = 0xffL << 24;
+        for (int shift = 0; shift <= 16; shift += 8) {
+            long over = (colour >> shift) & 0xff, under = (floor >> shift) & 0xff;
+            out |= ((over * alpha + under * (255 - alpha) + 127) / 255) << shift;
+        }
+        return out;
     }
 
     /** A colour from a source that is not a prop (chat rows), by role name. */
