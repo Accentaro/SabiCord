@@ -1,0 +1,20 @@
+{
+	"format": 1,
+	"id": "dev.benjii.better-chatbox",
+	"name": "BetterChatbox",
+	"description": "Adds your avatar to the chatbox and lets you give the chatbox a custom colour or image background.",
+	"author": "Benjii <463702169443368970>",
+	"contributors": [
+		"LampDelivery <650805815623680030>"
+	],
+	"icon": "ChatIcon",
+	"version": "0.0.1",
+	"dependencies": {
+		"sabicord.api": {
+			"version": ">=1 <2"
+		}
+	},
+	"dist": {
+		"script": "index.js"
+	}
+}
