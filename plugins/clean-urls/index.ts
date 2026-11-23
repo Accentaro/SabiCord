@@ -1,5 +1,4 @@
-/// <reference types="@sabicord/themes-api" />
-
+import { defer, log, messages, net, plugin, storage } from '@sabicord/api'
 import { BuiltIn, cleanMessage, compile, type RuleSet } from './rules'
 
 /** ClearURLs' official, regularly updated rule list (LGPL-3.0 data, downloaded, not bundled). */
@@ -7,7 +6,7 @@ const OfficialRules = 'https://rules2.clearurls.xyz/data.minify.json'
 const RefreshAfter = 24 * 60 * 60 * 1000
 
 export default plugin({
-	start({ messages, storage, net, log, defer }) {
+	start() {
 		let providers = compile(BuiltIn, true)
 
 		// The saved and the official lists load after Discord has started: start must stay quick. Until then the
