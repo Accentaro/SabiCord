@@ -9,6 +9,7 @@ import app.sabicord.bridge.HostViews;
 import app.sabicord.bridge.OpVisitor;
 import app.sabicord.bridge.OpWalker;
 import app.sabicord.bridge.PropTable;
+import app.sabicord.bridge.StaffFlag;
 import app.sabicord.bridge.StructureLog;
 import app.sabicord.packs.EmojiOverrides;
 import app.sabicord.packs.FontOverrides;
@@ -108,6 +109,18 @@ public final class Sabicord implements IXposedHookLoadPackage {
             } catch (Throwable error) {
                 diagnostics.error("emoji pack hook", error);
             }
+        }
+        // Dev Tools show for staff accounts only: the signed-in user's flags get the staff bit on their way to Phoenix.
+        try {
+            XposedHelpers.findAndHookMethod("com.discord.nativeapp.bridge.WasmRuntime", param.classLoader, "nativeDispatch",
+                    long.class, byte[].class, new XC_MethodHook() {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam call) {
+                            StaffFlag.apply((byte[]) call.args[1]);
+                        }
+                    });
+        } catch (Throwable error) {
+            diagnostics.error("staff flag hook", error);
         }
         boolean messageHooks = false;
         for (PluginRepository.Plugin plugin : runtime.running()) messageHooks |= plugin.sabicord;
