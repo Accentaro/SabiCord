@@ -39,6 +39,7 @@ public final class PluginRuntime {
     private final List<PluginRepository.Plugin> running = new CopyOnWriteArrayList<>();
     private JsEngine engine;
     private volatile ChatBridge chat;
+    private volatile UiBridge ui;
     private volatile int messageHooks;
 
     public PluginRuntime(PluginRepository repository, Diagnostics diagnostics) {
@@ -55,6 +56,44 @@ public final class PluginRuntime {
     public boolean hasMessageHooks() { return messageHooks > 0; }
 
     public void setChat(ChatBridge chat) { this.chat = chat; }
+
+    public void setUi(UiBridge ui) {
+        this.ui = ui;
+        ui.setOnButton(callback -> {
+            if (engine != null) thread.execute(() -> {
+                try {
+                    engine.eval("__sabicord.callback(" + callback + ")", "button", HOOK_TIMEOUT_MS * 4);
+                } catch (Throwable error) {
+                    diagnostics.error("plugin button", error);
+                }
+            });
+        });
+    }
+
+    /** A loaded plugin's declared settings as JSON ([{key, type, label, description, value}]), or null. */
+    public String settings(String pluginId) {
+        if (engine == null) return null;
+        for (PluginRepository.Plugin plugin : running) {
+            if (!plugin.id.equals(pluginId)) continue;
+            try {
+                return run(() -> engine.eval("__sabicord.settings(" + JSONObject.quote(pluginId) + ")", "settings", HOOK_TIMEOUT_MS),
+                        HOOK_TIMEOUT_MS + 500);
+            } catch (Throwable error) {
+                diagnostics.error("plugin settings", error);
+            }
+        }
+        return null;
+    }
+
+    /** Saves one setting; plugins read settings at start, so it applies after a restart. */
+    public void setSetting(String pluginId, String key, Object value) throws Exception {
+        File file = repository.storageFile(pluginId);
+        JSONObject storage = file.isFile() ? new JSONObject(Files.readText(file)) : new JSONObject();
+        JSONObject settings = storage.optJSONObject("settings");
+        if (settings == null) storage.put("settings", settings = new JSONObject());
+        settings.put(key, value);
+        Files.write(file, storage.toString().getBytes(StandardCharsets.UTF_8));
+    }
 
     /** A GIF was picked: true when a plugin cancelled sending it. Fails open (sends) when slow or broken. */
     public boolean gifPick(String url) {
@@ -178,6 +217,21 @@ public final class PluginRuntime {
             case "chat.insertText": {
                 ChatBridge bridge = chat;
                 return bridge != null && bridge.insertText(args.getString("text")) ? "true" : "false";
+            }
+            case "ui.addButton": {
+                UiBridge bridge = ui;
+                if (bridge == null) throw new IllegalStateException("plugin UI is not available");
+                bridge.addButton(args.getInt("callback"), args.getString("after"), UiBridge.iconUri(args.getString("icon")),
+                        args.optString("label", ""));
+                return null;
+            }
+            case "navigation.openGuild": {
+                UiBridge bridge = ui;
+                return bridge != null && bridge.openGuild(args.getString("guild")) ? "true" : "false";
+            }
+            case "navigation.openSettings": {
+                UiBridge bridge = ui;
+                return bridge != null && bridge.openSettings() ? "true" : "false";
             }
             case "log":
                 diagnostics.info("[" + plugin.id + "] " + args.optString("message"));

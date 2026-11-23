@@ -30,6 +30,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import app.sabicord.Diagnostics;
+import app.sabicord.plugins.Avatars;
+import app.sabicord.plugins.DeepLink;
 import app.sabicord.plugins.PluginRepository;
 import app.sabicord.plugins.PluginRuntime;
 import app.sabicord.themes.Files;
@@ -61,6 +63,7 @@ public final class ThemesPage {
 
     private final Themes themes;
     private final PluginRepository plugins;
+    private final Avatars avatars;
     private final PluginRuntime runtime;
     private final Diagnostics diagnostics;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -76,7 +79,8 @@ public final class ThemesPage {
     /** Android 13+ back callback, registered while a Customization sub-page shows. */
     private Object backCallback;
 
-    public ThemesPage(Themes themes, PluginRepository plugins, PluginRuntime runtime, Diagnostics diagnostics) {
+    public ThemesPage(Themes themes, PluginRepository plugins, PluginRuntime runtime, Avatars avatars, Diagnostics diagnostics) {
+        this.avatars = avatars;
         this.themes = themes;
         this.plugins = plugins;
         this.runtime = runtime;
@@ -299,8 +303,11 @@ public final class ThemesPage {
                 description.setEllipsize(TextUtils.TruncateAt.END);
                 texts.addView(description);
             }
+            avatars.want(plugin.people);
+            List<String> names = new ArrayList<>();
+            for (PluginRepository.Person person : plugin.people) names.add(person.name);
             String details = (plugin.version.isEmpty() ? "" : "v" + plugin.version + "  ")
-                    + (plugin.author.isEmpty() ? "" : "by " + plugin.author);
+                    + (names.isEmpty() ? "" : "by " + TextUtils.join(", ", names));
             String kind = plugin.sabicord ? "" : "Valenced plugin: its themes and packs work, the rest needs Valenced.";
             if (!details.isEmpty()) texts.addView(ui.text(details.trim(), 12, ui.regular, ui.muted), ui.fill(6));
             if (!kind.isEmpty()) texts.addView(ui.text(kind, 12, ui.regular, ui.muted), ui.fill(2));
@@ -320,8 +327,13 @@ public final class ThemesPage {
             toggle.setOnCheckedChangeListener((view, on) -> apply(() -> plugins.setEnabled(plugin.id, on)));
             card.addView(toggle);
             card.setContentDescription(plugin.name);
+            String settingsJson = running.contains(plugin.id) ? runtime.settings(plugin.id) : null;
+            if (settingsJson != null && !settingsJson.equals("[]")) {
+                texts.addView(ui.text("Tap for settings", 12, ui.medium, ui.brand), ui.fill(4));
+                ui.pressable(card, () -> pluginSettings(plugin));
+            }
             card.setOnLongClickListener(v -> {
-                confirmRemovePlugin(plugin);
+                pluginInfo(plugin);
                 return true;
             });
             content.addView(card, ui.fill(content.getChildCount() <= 1 ? 4 : 10));
@@ -329,24 +341,91 @@ public final class ThemesPage {
         for (String error : errors) hint("Could not read " + error);
         hint(installed.isEmpty()
                 ? "No plugins yet. Tap the gear to import a plugin ZIP (Sabicord or Valenced)."
-                : "Plugins load at launch, so turning one on or off applies after a restart. Long-press a plugin to remove it.");
+                : "Plugins load at launch, so turning one on or off applies after a restart. Long-press a plugin to see who made it or to remove it.");
     }
 
-    private void confirmRemovePlugin(PluginRepository.Plugin plugin) {
+    /** A plugin's declared settings as switches. Plugins read them at start, so changes apply after a restart. */
+    private void pluginSettings(PluginRepository.Plugin plugin) {
+        LinearLayout rows = new LinearLayout(activity);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        Dialog sheet = ui.sheet(plugin.name, rows);
+        try {
+            org.json.JSONArray fields = new org.json.JSONArray(runtime.settings(plugin.id));
+            for (int i = 0; i < fields.length(); i++) {
+                org.json.JSONObject field = fields.getJSONObject(i);
+                if (!"switch".equals(field.optString("type"))) continue;
+                String key = field.getString("key");
+                String description = field.optString("description", "");
+                View row = ui.sheetRow(rows, null, field.optString("label", key), description.isEmpty() ? null : description, ui.strong, null);
+                android.widget.Switch toggle = new android.widget.Switch(activity);
+                toggle.setChecked(field.optBoolean("value", false));
+                toggle.setThumbTintList(new android.content.res.ColorStateList(new int[][] {{android.R.attr.state_checked}, {}},
+                        new int[] {ui.onBrand, ui.muted}));
+                toggle.setTrackTintList(new android.content.res.ColorStateList(new int[][] {{android.R.attr.state_checked}, {}},
+                        new int[] {ui.brand, ui.border | 0xff000000}));
+                toggle.setOnCheckedChangeListener((view, on) -> {
+                    try {
+                        runtime.setSetting(plugin.id, key, on);
+                        changed = true;
+                    } catch (Exception e) {
+                        diagnostics.error("plugin setting", e);
+                    }
+                });
+                ((LinearLayout) row).addView(toggle);
+            }
+        } catch (Exception e) {
+            diagnostics.error("plugin settings", e);
+        }
+        TextView note = ui.text("Changes apply after a restart.", 12, ui.regular, ui.muted);
+        note.setPadding(ui.dp(4), 0, ui.dp(4), 0);
+        rows.addView(note, ui.fill(12));
+        sheet.setOnDismissListener(d -> render());
+        sheet.show();
+    }
+
+    /** Who made a plugin (developer, then contributors, with their avatars) and its Remove button. */
+    private void pluginInfo(PluginRepository.Plugin plugin) {
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.addView(ui.text("Its files and saved settings are deleted from this device.", 14, ui.regular, ui.text));
-        Dialog sheet = ui.sheet("Remove " + plugin.name + "?", body);
-        TextView remove = ui.text("Remove", 16, ui.bold, ui.onBrand);
+        Dialog sheet = ui.sheet(plugin.name, body);
+        java.util.Map<String, ImageView> avatarViews = new java.util.LinkedHashMap<>();
+        for (PluginRepository.Person person : plugin.people) {
+            // Discord's own profile sheet does the lookup: the row opens it.
+            View row = ui.sheetRow(body, null, person.name, person.developer ? "Developer" : "Contributor", ui.strong,
+                    person.userId.isEmpty() ? null : () -> {
+                        sheet.dismiss();
+                        if (dialog != null) dialog.dismiss();
+                        DeepLink.open("users/" + person.userId, diagnostics);
+                    });
+            ImageView avatar = new ImageView(activity);
+            avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            avatar.setBackground(ui.rounded(ui.border | 0xff000000, 20));
+            avatar.setClipToOutline(true);
+            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(ui.dp(40), ui.dp(40));
+            size.rightMargin = ui.dp(14);
+            ((LinearLayout) row).addView(avatar, 0, size);
+            if (!person.userId.isEmpty()) {
+                avatarViews.put(person.userId, avatar);
+                avatars.load(person.userId, avatar::setImageBitmap);
+            }
+        }
+        List<String> ids = new ArrayList<>(avatarViews.keySet());
+        // Anyone Discord has not shown yet: look them up now and swap their avatar in.
+        avatars.resolve(activity, ids, id -> avatars.load(id, avatarViews.get(id)::setImageBitmap));
+        TextView note = ui.text("Removing deletes its files and saved settings from this device.", 12, ui.regular, ui.muted);
+        note.setPadding(ui.dp(4), 0, ui.dp(4), 0);
+        body.addView(note, ui.fill(plugin.people.isEmpty() ? 0 : 14));
+        TextView remove = ui.text("Remove plugin", 16, ui.bold, ui.critical | 0xff000000);
         remove.setGravity(Gravity.CENTER);
-        remove.setPadding(0, ui.dp(12), 0, ui.dp(12));
-        remove.setBackground(ui.rounded(ui.critical | 0xff000000, 10));
+        remove.setPadding(0, ui.dp(14), 0, ui.dp(14));
+        remove.setBackground(ui.rounded(ui.card, 12));
         remove.setClipToOutline(true);
+        remove.setContentDescription("Remove " + plugin.name);
         ui.pressable(remove, () -> {
             sheet.dismiss();
             apply(() -> plugins.remove(plugin.id));
         });
-        body.addView(remove, ui.fill(16));
+        body.addView(remove, ui.fill(10));
         sheet.show();
     }
 

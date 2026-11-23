@@ -25,6 +25,8 @@ declare global {
 		 * React runtime, so on Phoenix only their `preInit` runs.
 		 */
 		start?(api: SabicordStartApi): void
+		/** Settings shown on the Plugins page (tap the plugin); values arrive in `start({ settings })`. */
+		settings?: Record<string, SabicordSetting>
 		/** Valenced's other options (`SettingsComponent`, `jsonStorage`, ...) are accepted so a plugin builds unchanged. */
 		[option: string]: unknown
 	}
@@ -79,6 +81,29 @@ declare global {
 		log(message: unknown): void
 		/** Runs fn after every plugin has started, on the plugin thread: the place for slow work such as downloads. */
 		defer(fn: () => void): void
+		/** The plugin's declared settings with their saved values (see `SabicordPlugin.settings`). */
+		settings: Record<string, unknown>
+		ui: {
+			/**
+			 * A button placed after the node with semantic id `after`, cloned from it so it looks the same, with its icon
+			 * (a Discord asset name such as 'StarIcon', or 'res://ic_mana_star') and label replaced.
+			 */
+			addButton(button: { after: string; icon: string; label: string; onPress(): void }): void
+		}
+		navigation: {
+			/** Opens a server by id, or Favorites with '@favorites' (Valenced's `transitionToGuild`). */
+			openGuild(guild: string): boolean
+			/** Opens Discord's Settings. */
+			openSettings(): boolean
+		}
+	}
+
+	/** A setting Sabicord shows on the Plugins page and saves for the plugin. */
+	interface SabicordSetting {
+		type: 'switch'
+		label: string
+		description?: string
+		default: boolean
 	}
 }
 

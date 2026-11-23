@@ -47,6 +47,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
     private SettingsEntry settings;
     private HostViews views;
     private app.sabicord.plugins.ChatBridge chat;
+    private app.sabicord.plugins.UiBridge ui;
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam param) {
@@ -120,20 +121,27 @@ public final class Sabicord implements IXposedHookLoadPackage {
         if (messageHooks) {
             chat = new app.sabicord.plugins.ChatBridge(props, diagnostics);
             runtime.setChat(chat);
+            ui = new app.sabicord.plugins.UiBridge(props, diagnostics);
+            runtime.setUi(ui);
             app.sabicord.plugins.ChatBridge bridge = chat;
+            app.sabicord.plugins.UiBridge uiBridge = ui;
             try {
                 XposedHelpers.findAndHookMethod("com.discord.nativeapp.bridge.WasmRuntime", param.classLoader, "nativeDispatch",
                         long.class, byte[].class, new XC_MethodHook() {
                             @Override
                             protected void beforeHookedMethod(MethodHookParam call) {
+                                uiBridge.sawDispatch((Long) call.args[0], (java.lang.reflect.Method) call.method);
                                 try {
-                                    byte[] filtered = bridge.filter((byte[]) call.args[1], runtime::gifPick);
-                                    if (filtered == null) return;
-                                    // A lone cancelled press: the guest never hears of it.
-                                    if (filtered.length == 0) call.setResult(true);
-                                    else call.args[1] = filtered;
+                                    byte[] frame = (byte[]) call.args[1];
+                                    // Events on our buttons, then cancelled GIF picks: the guest never hears of them.
+                                    byte[] ours = uiBridge.filter(frame);
+                                    if (ours != null) frame = ours;
+                                    byte[] gifs = frame.length == 0 ? null : bridge.filter(frame, runtime::gifPick);
+                                    if (gifs != null) frame = gifs;
+                                    if (frame.length == 0) call.setResult(true);
+                                    else if (frame != call.args[1]) call.args[1] = frame;
                                 } catch (Throwable error) {
-                                    diagnostics.error("gif pick", error);
+                                    diagnostics.error("dispatch filter", error);
                                 }
                             }
                         });
@@ -142,15 +150,19 @@ public final class Sabicord implements IXposedHookLoadPackage {
             }
         }
         runtime.start();
-        ThemesPage page = new ThemesPage(themes, plugins, runtime, diagnostics);
+        app.sabicord.plugins.Avatars avatars = new app.sabicord.plugins.Avatars(props, new File(root, "cache/avatars.json"), diagnostics);
+        for (PluginRepository.Plugin plugin : plugins.list(new java.util.ArrayList<>())) avatars.want(plugin.people);
+        ThemesPage page = new ThemesPage(themes, plugins, runtime, avatars, diagnostics);
         settings = new SettingsEntry(props, row -> status(row, themes, plugins), page::open);
         // Surfaces reads guest colours before the recolourer changes them.
         java.util.List<OpVisitor> walkers = new java.util.ArrayList<>();
         if (new File(root, "debug-structure").exists()) walkers.add(new StructureLog(props));
         walkers.add(surfaces);
+        walkers.add(avatars);
         walkers.add(recolour);
         walkers.add(settings);
         if (chat != null) walkers.add(chat);
+        if (ui != null) walkers.add(ui);
         visitors = walkers.toArray(new OpVisitor[0]);
         diagnostics.info("started: " + props.size() + " props, theme " + themes.activeName());
 

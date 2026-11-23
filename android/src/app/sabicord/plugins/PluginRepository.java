@@ -1,5 +1,6 @@
 package app.sabicord.plugins;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -8,6 +9,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import app.sabicord.themes.Files;
 import app.sabicord.themes.ThemePackage;
@@ -18,6 +21,24 @@ import app.sabicord.themes.ThemePackage;
  * plugins are on is kept in {@code state.json}; a newly installed plugin is on.
  */
 public final class PluginRepository {
+    /** A plugin's developer or contributor, from a manifest's {@code "Name <discord user id>"}. */
+    public static final class Person {
+        private static final Pattern ENTRY = Pattern.compile("^(.*?)\\s*<(\\d+)>");
+
+        public final String name;
+        /** The Discord user id, or empty. */
+        public final String userId;
+        public final boolean developer;
+
+        Person(String entry, boolean developer) {
+            Matcher match = ENTRY.matcher(entry);
+            boolean found = match.find();
+            this.name = found ? match.group(1).trim() : entry.trim();
+            this.userId = found ? match.group(2) : "";
+            this.developer = developer;
+        }
+    }
+
     /** An installed plugin. */
     public static final class Plugin {
         public final String id;
@@ -25,6 +46,8 @@ public final class PluginRepository {
         public final String description;
         public final String version;
         public final String author;
+        /** The author, then the contributors. */
+        public final List<Person> people = new ArrayList<>();
         public final File directory;
         public final File script;
         public final JSONObject manifest;
@@ -41,6 +64,13 @@ public final class PluginRepository {
             this.description = manifest.optString("description", "");
             this.version = manifest.optString("version", "");
             this.author = manifest.optString("author", "").replaceAll("\\s*<\\d+>.*$", "");
+            if (!manifest.optString("author", "").isEmpty()) people.add(new Person(manifest.getString("author"), true));
+            JSONArray contributors = manifest.optJSONArray("contributors");
+            if (contributors != null) {
+                for (int i = 0; i < contributors.length(); i++) {
+                    if (!contributors.optString(i, "").isEmpty()) people.add(new Person(contributors.getString(i), false));
+                }
+            }
             this.directory = directory;
             JSONObject dist = manifest.getJSONObject("dist");
             this.script = ThemePackage.resolve(directory, dist.getString("script"));

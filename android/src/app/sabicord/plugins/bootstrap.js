@@ -25,6 +25,19 @@
 	const beforeSend = [];
 	/** Work plugins deferred from start: { id, fn }. */
 	const deferred = [];
+	/** Button callbacks by id: { id (plugin), fn }. */
+	const callbacks = {};
+	let nextCallback = 1;
+
+	/** A plugin's declared settings ({ key: { type, label, description, default } }) with their saved values. */
+	const settingsOf = id => {
+		const schema = loaded[id].definition.settings ?? {};
+		const saved = (call('storage.get', { plugin: id }) ?? {}).settings ?? {};
+		const values = {};
+		for (const [key, field] of Object.entries(schema)) values[key] = key in saved ? saved[key] : field.default;
+		return values;
+	};
+
 	const report = (id, error) => call('error', { plugin: id, message: String((error && error.stack) || error) });
 	const remove = (list, item) => {
 		const index = list.indexOf(item);
@@ -121,8 +134,26 @@
 					/** Blocking GET; runs on the plugin thread, never Discord's. */
 					fetchText: url => call('net.fetchText', { url }),
 				},
+				settings: settingsOf(id),
 				/** Runs fn after every plugin has started, on the plugin thread: the place for slow work (network). */
 				defer: fn => deferred.push({ id, fn }),
+				ui: {
+					/**
+					 * A button cloned from the node with semantic id `after` and placed after it: same look, `icon` (a Discord
+					 * asset name such as 'StarIcon', or res://ic_mana_*) and `label`. `onPress` runs on the plugin thread.
+					 */
+					addButton({ after, icon, label, onPress }) {
+						const callback = nextCallback++;
+						callbacks[callback] = { id, fn: onPress };
+						call('ui.addButton', { plugin: id, callback, after, icon, label });
+					},
+				},
+				navigation: {
+					/** Opens a server by id, or Favorites with '@favorites' (Valenced's transitionToGuild). */
+					openGuild: guild => call('navigation.openGuild', { guild: String(guild) }) === true,
+					/** Opens Discord's Settings. */
+					openSettings: () => call('navigation.openSettings', {}) === true,
+				},
 				chat: {
 					/** Types text into the chat box at the cursor; false when no chat box is open. */
 					insertText: text => call('chat.insertText', { text: String(text) }) === true,
@@ -139,6 +170,26 @@
 					report(id, error);
 				}
 			}
+		},
+
+		/** A tap on a plugin's button. */
+		callback(callback) {
+			const entry = callbacks[callback];
+			if (!entry) return;
+			try {
+				entry.fn();
+			} catch (error) {
+				report(entry.id, error);
+			}
+		},
+
+		/** The settings a plugin declares, for the Plugins page: [{ key, type, label, description, value }]. */
+		settings(id) {
+			const schema = loaded[id]?.definition.settings ?? {};
+			const values = settingsOf(id);
+			return Object.entries(schema).map(([key, field]) => ({
+				key, type: field.type ?? 'switch', label: field.label ?? key, description: field.description ?? '', value: values[key],
+			}));
 		},
 
 		/** How many message hooks are registered; Java skips messages entirely when there are none. */
