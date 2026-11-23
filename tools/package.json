@@ -1,0 +1,8 @@
+{
+	"private": true,
+	"type": "module",
+	"description": "Sabicord tools. `npm install` here gives theme-pack.mjs its bundler when a plugin's own repo has none.",
+	"dependencies": {
+		"rolldown": "1.2.15"
+	}
+}

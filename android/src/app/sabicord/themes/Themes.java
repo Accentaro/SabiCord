@@ -6,10 +6,19 @@ import android.graphics.BitmapFactory;
 import android.util.Base64;
 import android.util.DisplayMetrics;
 
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 
 import app.sabicord.Diagnostics;
 import app.sabicord.theme.CompiledTheme;
@@ -30,7 +39,7 @@ public final class Themes {
         public final String group;
         public final String id;
 
-        Selection(String pack, String group, String id) {
+        public Selection(String pack, String group, String id) {
             this.pack = pack;
             this.group = group;
             this.id = id;
@@ -136,20 +145,207 @@ public final class Themes {
         activate();
     }
 
+    /** Pack kinds besides colours; applied at the next launch. */
+    public static final String ICONS = "icons", FONTS = "fonts", EMOJI = "emoji";
+    /** Font roles, as in Valenced. */
+    public static final String SANS = "sans", MONO = "mono";
+    /** Marks fonts picked font by font. */
+    public static final Selection CUSTOM = new Selection("", "", "");
+
+    /** The picked icon pack, or null for Discord's. */
+    public synchronized Selection iconSelection() { return selection(ICONS); }
+
+    /** Picks an icon pack ({@code pack} null for Discord's). */
+    public synchronized void selectIconPack(String pack, String group, String id) throws Exception {
+        if (pack == null) state.remove(ICONS);
+        else state.put(ICONS, sourceJson(pack, group, id));
+        save();
+    }
+
+    /** The picked emoji pack, or null for Discord's. */
+    public synchronized Selection emojiSelection() { return selection(EMOJI); }
+
+    /** Picks an emoji pack ({@code pack} null for Discord's). */
+    public synchronized void selectEmojiPack(String pack, String group, String id) throws Exception {
+        if (pack == null) state.remove(EMOJI);
+        else state.put(EMOJI, sourceJson(pack, group, id));
+        save();
+    }
+
+    /** The picked emoji pack, or null. */
+    public synchronized ThemePackage.EmojiPack emojiPack() {
+        Selection selection = selection(EMOJI);
+        if (selection == null) return null;
+        try {
+            return repository.get(selection.pack).emojiPack(selection.group, selection.id);
+        } catch (Exception e) {
+            diagnostics.error("emoji pack " + selection.pack + "/" + selection.group + "/" + selection.id, e);
+            return null;
+        }
+    }
+
+    /** A key that changes when the picked emoji pack does, for its drawn-emoji cache. */
+    public synchronized String emojiKey() {
+        Selection selection = selection(EMOJI);
+        return selection == null ? "none" : (selection.pack + "_" + selection.group + "_" + selection.id).replaceAll("[^A-Za-z0-9._-]", "_");
+    }
+
+    /** The picked icon pack's icons, or null. */
+    public synchronized Map<String, File> iconPack() {
+        Selection selection = selection(ICONS);
+        if (selection == null) return null;
+        try {
+            return repository.get(selection.pack).iconPack(selection.group, selection.id);
+        } catch (Exception e) {
+            diagnostics.error("icon pack " + selection.pack + "/" + selection.group + "/" + selection.id, e);
+            return null;
+        }
+    }
+
+    // ---- fonts: one source per family, like Valenced's FontsSelection ---------------------------------------------
+
+    /** Valenced's roles: Discord's sans fonts (with Noto Sans) and its code fonts (with Source Code Pro). */
+    public static String fontRoleOf(String family) {
+        if (family.startsWith("ggsans-") || family.startsWith("NotoSans-")) return SANS;
+        if (family.startsWith("ggmono-") || family.startsWith("SourceCodePro-")) return MONO;
+        return null;
+    }
+
+    /** Family to the pack it comes from; families not listed use Discord's. */
+    public synchronized Map<String, Selection> fontFamilies() {
+        Map<String, Selection> families = new TreeMap<>();
+        JSONObject json = fontsJson();
+        for (Iterator<String> it = json.keys(); it.hasNext(); ) {
+            String family = it.next();
+            JSONObject source = json.optJSONObject(family);
+            if (source != null) families.put(family, selectionOf(source));
+        }
+        return families;
+    }
+
+    /**
+     * Where a role's fonts come from: a pack (every family the pack has for the role, all from it), null for
+     * Discord's, or {@link #CUSTOM} when picked font by font. Same rule as Valenced's {@code fontRoleSelectionOf}.
+     */
+    public synchronized Selection fontRoleSelection(String role) {
+        List<Map.Entry<String, Selection>> picked = new ArrayList<>();
+        for (Map.Entry<String, Selection> entry : fontFamilies().entrySet()) {
+            if (role.equals(fontRoleOf(entry.getKey()))) picked.add(entry);
+        }
+        if (picked.isEmpty()) return null;
+        Selection first = picked.get(0).getValue();
+        for (Map.Entry<String, Selection> entry : picked) {
+            if (!entry.getValue().is(first.pack, first.group, first.id)) return CUSTOM;
+        }
+        int offered = 0;
+        for (String family : packFamilies(first)) if (role.equals(fontRoleOf(family))) offered++;
+        return offered == picked.size() ? first : CUSTOM;
+    }
+
+    /** Uses a pack for a role's families, Discord's for the role's others ({@code pack} null: all Discord's). */
+    public synchronized void selectFontRole(String role, String pack, String group, String id) throws Exception {
+        JSONObject json = fontsJson();
+        for (String family : fontFamilies().keySet()) if (role.equals(fontRoleOf(family))) json.remove(family);
+        if (pack != null) {
+            for (String family : packFamilies(new Selection(pack, group, id))) {
+                if (role.equals(fontRoleOf(family))) json.put(family, sourceJson(pack, group, id));
+            }
+        }
+        saveFonts(json);
+    }
+
+    /** Picks one family's source ({@code pack} null: Discord's). */
+    public synchronized void selectFontFamily(String family, String pack, String group, String id) throws Exception {
+        JSONObject json = fontsJson();
+        if (pack == null) json.remove(family);
+        else json.put(family, sourceJson(pack, group, id));
+        saveFonts(json);
+    }
+
+    /** The families a pack defines, or none when the pack is gone. */
+    public Set<String> packFamilies(Selection source) {
+        try {
+            return repository.get(source.pack).fontPack(source.group, source.id).keySet();
+        } catch (Exception e) {
+            return Collections.emptySet();
+        }
+    }
+
+    /** The picked fonts, every family resolved to its pack's variants, or null for none. */
+    public synchronized Map<String, List<ThemePackage.FontVariant>> fontPack() {
+        Map<String, List<ThemePackage.FontVariant>> families = new HashMap<>();
+        for (Map.Entry<String, Selection> entry : fontFamilies().entrySet()) {
+            Selection source = entry.getValue();
+            try {
+                List<ThemePackage.FontVariant> variants =
+                        repository.get(source.pack).fontPack(source.group, source.id).get(entry.getKey());
+                if (variants != null) families.put(entry.getKey(), variants);
+            } catch (Exception e) {
+                diagnostics.error("font " + entry.getKey() + " from " + source.pack, e);
+            }
+        }
+        return families.isEmpty() ? null : families;
+    }
+
+    /** A Settings value: the pack's name, "Custom" or "Discord". For fonts the sans role decides, as in Valenced. */
+    public synchronized String packName(String kind) {
+        Selection selection = FONTS.equals(kind) ? fontRoleSelection(SANS) : selection(kind);
+        if (selection == CUSTOM) return "Custom";
+        if (selection == null) return "Discord";
+        String name = entryName(selection, kind);
+        return name == null ? "Discord" : name;
+    }
+
+    /** An icon, font or emoji pack's display name, or null when it is gone. */
+    public String entryName(Selection selection, String kind) {
+        try {
+            ThemePackage.Group group = repository.get(selection.pack).groups.get(selection.group);
+            Map<String, ThemePackage.Entry> entries = group == null ? null
+                    : ICONS.equals(kind) ? group.iconPacks : EMOJI.equals(kind) ? group.emojiPacks : group.fontPacks;
+            ThemePackage.Entry entry = entries == null ? null : entries.get(selection.id);
+            return entry == null ? null : entry.name;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private JSONObject fontsJson() {
+        JSONObject fonts = state.optJSONObject(FONTS);
+        JSONObject families = fonts == null ? null : fonts.optJSONObject("families");
+        return families == null ? new JSONObject() : families;
+    }
+
+    private void saveFonts(JSONObject families) throws Exception {
+        if (families.length() == 0) state.remove(FONTS);
+        else state.put(FONTS, new JSONObject().put("families", families));
+        save();
+    }
+
+    private static JSONObject sourceJson(String pack, String group, String id) throws JSONException {
+        return new JSONObject().put("package", pack).put("group", group).put("id", id);
+    }
+
+    private static Selection selectionOf(JSONObject json) {
+        return new Selection(json.optString("package"), json.optString("group"), json.optString("id"));
+    }
+
     /** Drops selections that point into a removed package. */
     public synchronized void forget(String pack) throws Exception {
-        for (String kind : new String[] {"colors", "icons", "fonts"}) {
+        for (String kind : new String[] {"colors", ICONS, EMOJI}) {
             Selection selection = selection(kind);
             if (selection != null && selection.pack.equals(pack)) state.remove(kind);
         }
-        save();
+        JSONObject fonts = fontsJson();
+        for (Map.Entry<String, Selection> entry : fontFamilies().entrySet()) {
+            if (entry.getValue().pack.equals(pack)) fonts.remove(entry.getKey());
+        }
+        saveFonts(fonts);
         activate();
     }
 
     private Selection selection(String kind) {
         JSONObject json = state.optJSONObject(kind);
-        if (json == null) return null;
-        return new Selection(json.optString("package"), json.optString("group"), json.optString("id"));
+        return json == null ? null : selectionOf(json);
     }
 
     private void save() throws Exception {

@@ -45,7 +45,8 @@ import app.sabicord.themes.Themes;
 public final class ThemesPage {
     private enum Page {
         CUSTOMIZATION("Customization", null), COLORS("Colors", "ic_mana_paintbrush_thick"), FONTS("Fonts", "ic_mana_a"),
-        ICONS("Icons", "ic_mana_sticker_small"), PLUGINS("Plugins", null);
+        ICONS("Icons", "ic_mana_sticker_small"), EMOJI("Emoji", "ic_mana_emoji_grinning_face"),
+        FONT_FAMILIES("Font by font", null), PLUGINS("Plugins", null);
 
         final String title;
         final String icon;
@@ -102,14 +103,23 @@ public final class ThemesPage {
                 return key == android.view.KeyEvent.KEYCODE_BACK && isSubPage();
             }
             if (!isSubPage()) return false;
-            go(Page.CUSTOMIZATION);
+            go(parent());
             return true;
         });
         render();
         dialog.show();
     }
 
-    private boolean isSubPage() { return page == Page.COLORS || page == Page.FONTS || page == Page.ICONS; }
+    /** The page Back returns to, or null when Back closes. */
+    private Page parent() {
+        switch (page) {
+            case COLORS: case FONTS: case ICONS: case EMOJI: return Page.CUSTOMIZATION;
+            case FONT_FAMILIES: return Page.FONTS;
+            default: return null;
+        }
+    }
+
+    private boolean isSubPage() { return parent() != null; }
 
     private void go(Page next) {
         page = next;
@@ -132,7 +142,7 @@ public final class ThemesPage {
         content.removeAllViews();
         content.setPadding(ui.dp(16), ui.dp(4), ui.dp(16), ui.dp(32));
         header();
-        if (changed && (page == Page.COLORS || page == Page.CUSTOMIZATION)) restartBanner();
+        if (changed) restartBanner();
         if (message != null) notice(message, messageIsError);
 
         List<String> errors = new ArrayList<>();
@@ -140,8 +150,10 @@ public final class ThemesPage {
         switch (page) {
             case CUSTOMIZATION: customization(); break;
             case COLORS: colors(packages); break;
-            case FONTS: packs(packages, false); break;
-            case ICONS: packs(packages, true); break;
+            case FONTS: fonts(packages); break;
+            case FONT_FAMILIES: fontFamilies(packages); break;
+            case ICONS: icons(packages); break;
+            case EMOJI: emoji(packages); break;
             default: hint("Plugins are coming soon. Sabicord's plugin API is being designed; this is where you will "
                     + "install, turn on and configure them.");
         }
@@ -153,7 +165,7 @@ public final class ThemesPage {
         if (android.os.Build.VERSION.SDK_INT < 33) return;
         android.window.OnBackInvokedDispatcher dispatcher = dialog.getOnBackInvokedDispatcher();
         if (isSubPage() && backCallback == null) {
-            android.window.OnBackInvokedCallback callback = () -> go(Page.CUSTOMIZATION);
+            android.window.OnBackInvokedCallback callback = () -> go(parent());
             dispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
             backCallback = callback;
         } else if (!isSubPage() && backCallback != null) {
@@ -168,8 +180,9 @@ public final class ThemesPage {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(ui.rounded(ui.card, 14));
         card.setClipToOutline(true);
-        String[] values = {themes.activeName(), "Discord", "Discord"};
-        Page[] pages = {Page.COLORS, Page.FONTS, Page.ICONS};
+        String[] values = {themes.activeName(), themes.packName(Themes.FONTS), themes.packName(Themes.ICONS),
+                themes.packName(Themes.EMOJI)};
+        Page[] pages = {Page.COLORS, Page.FONTS, Page.ICONS, Page.EMOJI};
         for (int i = 0; i < pages.length; i++) {
             if (i > 0) {
                 View divider = new View(activity);
@@ -199,8 +212,7 @@ public final class ThemesPage {
             card.addView(row);
         }
         content.addView(card, ui.fill(4));
-        hint("Themes change Discord's colors and background. Font and icon packs come with themes; applying them is "
-                + "coming soon.");
+        hint("Colors change live. Fonts and icons apply after a restart.");
     }
 
     private void colors(List<ThemePackage> packages) {
@@ -223,25 +235,165 @@ public final class ThemesPage {
         if (count == 0) hint("Install a theme to get color themes. Tap the gear to import one.");
     }
 
-    /** Fonts or icons: listed from installed packages, not applied yet. */
-    private void packs(List<ThemePackage> packages, boolean icons) {
-        String kind = icons ? "icon" : "font";
-        option("Discord", icons ? "Default Discord icons." : "gg sans, Discord's own font.", null, true, true, () -> { });
+    /** Icon packs: Discord's, then every pack the installed packages bring. Applies after a restart. */
+    private void icons(List<ThemePackage> packages) {
+        Themes.Selection picked = themes.iconSelection();
+        option("Discord", "Default Discord icons.", null, picked == null, true, () -> apply(() -> themes.selectIconPack(null, null, null)));
         int count = 0;
         for (ThemePackage pack : packages) {
             for (ThemePackage.Group group : pack.groups.values()) {
-                java.util.Map<String, ThemePackage.Entry> entries = icons ? group.iconPacks : group.fontPacks;
-                if (entries.isEmpty()) continue;
+                if (group.iconPacks.isEmpty()) continue;
                 heading(group.name);
-                for (ThemePackage.Entry entry : entries.values()) {
+                for (ThemePackage.Entry entry : group.iconPacks.values()) {
                     count++;
-                    option(entry.name, entry.description, null, false, false, null);
+                    option(entry.name, entry.description, null, picked != null && picked.is(pack.id, group.id, entry.id), true,
+                            () -> apply(() -> themes.selectIconPack(pack.id, group.id, entry.id)));
                 }
             }
         }
-        hint(count == 0
-                ? "Install a theme that comes with " + kind + " packs to see them here. Tap the gear to import one."
-                : "Applying " + kind + " packs is coming soon. Packs from your installed themes are listed above.");
+        hint(count == 0 ? "Install an icon pack to see it here. Tap the gear to import one." : "Icon packs apply after a restart.");
+    }
+
+    /** Emoji packs: Discord's Twemoji, then every pack the installed packages and plugins bring. */
+    private void emoji(List<ThemePackage> packages) {
+        Themes.Selection picked = themes.emojiSelection();
+        option("Discord", "Default Discord emoji.", null, picked == null, true, () -> apply(() -> themes.selectEmojiPack(null, null, null)));
+        int count = 0;
+        for (ThemePackage pack : packages) {
+            for (ThemePackage.Group group : pack.groups.values()) {
+                if (group.emojiPacks.isEmpty()) continue;
+                heading(group.name);
+                for (ThemePackage.Entry entry : group.emojiPacks.values()) {
+                    count++;
+                    option(entry.name, entry.description, null, picked != null && picked.is(pack.id, group.id, entry.id), true,
+                            () -> apply(() -> themes.selectEmojiPack(pack.id, group.id, entry.id)));
+                }
+            }
+        }
+        hint(count == 0 ? "Install an emoji pack to see it here. Tap the gear to import one." : "Emoji packs apply after a restart.");
+    }
+
+    /** Fonts, as in Valenced: a section per role (sans serif, monospace), each with Discord's and the packs for it. */
+    private void fonts(List<ThemePackage> packages) {
+        int count = 0;
+        for (String role : new String[] {Themes.SANS, Themes.MONO}) {
+            eyebrow(Themes.SANS.equals(role) ? "Sans serif" : "Monospace");
+            Themes.Selection picked = themes.fontRoleSelection(role);
+            option("Discord", picked == Themes.CUSTOM ? "Picked font by font. Pick one here to use it for all of them."
+                            : Themes.SANS.equals(role) ? "gg sans, Discord's own font." : "gg mono, Discord's code font.",
+                    null, picked == null, true, () -> apply(() -> themes.selectFontRole(role, null, null, null)));
+            for (ThemePackage pack : packages) {
+                for (ThemePackage.Group group : pack.groups.values()) {
+                    boolean headed = false;
+                    for (ThemePackage.Entry entry : group.fontPacks.values()) {
+                        if (!providesRole(pack, group, entry, role)) continue;
+                        if (!headed) heading(group.name);
+                        headed = true;
+                        count++;
+                        boolean selected = picked != null && picked != Themes.CUSTOM && picked.is(pack.id, group.id, entry.id);
+                        option(entry.name, entry.description, null, selected, true,
+                                () -> apply(() -> themes.selectFontRole(role, pack.id, group.id, entry.id)));
+                    }
+                }
+            }
+        }
+        if (count > 0) {
+            LinearLayout card = new LinearLayout(activity);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setBackground(ui.rounded(ui.card, 14));
+            card.setClipToOutline(true);
+            navigationRow(card, "Font by font", null, Page.FONT_FAMILIES);
+            content.addView(card, ui.fill(22));
+        }
+        hint(count == 0 ? "Install a font pack to see it here. Tap the gear to import one." : "Font packs apply after a restart.");
+    }
+
+    /** Every family the installed packs define, grouped by role; tapping one picks its source. */
+    private void fontFamilies(List<ThemePackage> packages) {
+        java.util.Map<String, Themes.Selection> picked = themes.fontFamilies();
+        java.util.TreeMap<String, java.util.List<String>> byRole = new java.util.TreeMap<>();
+        java.util.Set<String> families = new java.util.TreeSet<>(picked.keySet());
+        for (ThemePackage pack : packages) for (ThemePackage.Group group : pack.groups.values())
+            for (ThemePackage.Entry entry : group.fontPacks.values())
+                families.addAll(themes.packFamilies(new Themes.Selection(pack.id, group.id, entry.id)));
+        for (String family : families) {
+            String role = Themes.fontRoleOf(family);
+            String label = Themes.SANS.equals(role) ? "1Sans serif" : Themes.MONO.equals(role) ? "2Monospace" : "3Other fonts";
+            byRole.computeIfAbsent(label, k -> new java.util.ArrayList<>()).add(family);
+        }
+        for (java.util.Map.Entry<String, java.util.List<String>> section : byRole.entrySet()) {
+            eyebrow(section.getKey().substring(1));
+            LinearLayout card = new LinearLayout(activity);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setBackground(ui.rounded(ui.card, 14));
+            card.setClipToOutline(true);
+            for (String family : section.getValue()) {
+                Themes.Selection source = picked.get(family);
+                String value = source == null ? "Discord" : themes.entryName(source, Themes.FONTS);
+                if (card.getChildCount() > 0) divider(card);
+                LinearLayout row = valueRow(card, family, value == null ? "Discord" : value);
+                ui.pressable(row, () -> familySheet(packages, family));
+            }
+            content.addView(card, ui.fill(4));
+        }
+        hint("Each font Discord asks for can come from a different pack. Font packs apply after a restart.");
+    }
+
+    /** The sources one family can come from. */
+    private void familySheet(List<ThemePackage> packages, String family) {
+        LinearLayout rows = new LinearLayout(activity);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        Dialog sheet = ui.sheet(family, rows);
+        Themes.Selection current = themes.fontFamilies().get(family);
+        sheetOption(rows, "Discord", current == null, () -> {
+            sheet.dismiss();
+            apply(() -> themes.selectFontFamily(family, null, null, null));
+        });
+        for (ThemePackage pack : packages) for (ThemePackage.Group group : pack.groups.values())
+            for (ThemePackage.Entry entry : group.fontPacks.values()) {
+                Themes.Selection source = new Themes.Selection(pack.id, group.id, entry.id);
+                if (!themes.packFamilies(source).contains(family)) continue;
+                sheetOption(rows, entry.name, current != null && current.is(pack.id, group.id, entry.id), () -> {
+                    sheet.dismiss();
+                    apply(() -> themes.selectFontFamily(family, pack.id, group.id, entry.id));
+                });
+            }
+        sheet.show();
+    }
+
+    private void sheetOption(LinearLayout rows, String name, boolean selected, Runnable action) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14));
+        row.setBackground(ui.rounded(ui.card, 12));
+        row.setClipToOutline(true);
+        row.addView(ui.text(name, 16, ui.medium, ui.strong), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(ui.ring(selected, true));
+        ui.pressable(row, action);
+        rows.addView(row, ui.fill(rows.getChildCount() == 0 ? 0 : 8));
+    }
+
+    private boolean providesRole(ThemePackage pack, ThemePackage.Group group, ThemePackage.Entry entry, String role) {
+        for (String family : themes.packFamilies(new Themes.Selection(pack.id, group.id, entry.id))) {
+            if (role.equals(Themes.fontRoleOf(family))) return true;
+        }
+        return false;
+    }
+
+    private interface Change { void run() throws Exception; }
+
+    /** Saves a font or icon pick; it applies after a restart. */
+    private void apply(Change change) {
+        try {
+            change.run();
+            changed = true;
+            message = null;
+        } catch (Exception e) {
+            diagnostics.error("pick pack", e);
+            message = "Could not pick the pack: " + e.getMessage();
+            messageIsError = true;
+        }
+        render();
     }
 
     // ---- building blocks ------------------------------------------------------------------------------------------
@@ -254,13 +406,13 @@ public final class ThemesPage {
         back.setPadding(ui.dp(2), ui.dp(2), ui.dp(14), ui.dp(2));
         back.setContentDescription("Back");
         ui.pressable(back, () -> {
-            if (isSubPage()) go(Page.CUSTOMIZATION);
+            if (isSubPage()) go(parent());
             else dialog.dismiss();
         });
         bar.addView(back);
         bar.addView(ui.text(page.title, 18, ui.bold, ui.strong),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        if (isSubPage()) {
+        if (page != Page.CUSTOMIZATION) {
             FrameLayout gear = new FrameLayout(activity);
             gear.setBackground(ui.outlined(0, ui.brand, 8));
             gear.setClipToOutline(true);
@@ -278,6 +430,41 @@ public final class ThemesPage {
             bar.addView(gear, new LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)));
         }
         content.addView(bar);
+    }
+
+    /** A section label like Valenced's eyebrow (font role). */
+    private void eyebrow(String title) {
+        TextView label = ui.text(title.toUpperCase(java.util.Locale.ROOT), 12, ui.bold, ui.muted);
+        label.setPadding(ui.dp(4), 0, 0, ui.dp(2));
+        content.addView(label, ui.fill(content.getChildCount() <= 1 ? 4 : 22));
+    }
+
+    private void divider(LinearLayout card) {
+        View line = new View(activity);
+        line.setBackgroundColor(ui.border);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1);
+        params.leftMargin = ui.dp(16);
+        card.addView(line, params);
+    }
+
+    /** A settings-style row: label, value, chevron. */
+    private LinearLayout valueRow(LinearLayout card, String label, String value) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(ui.dp(16), 0, ui.dp(12), 0);
+        row.setMinimumHeight(ui.dp(52));
+        row.addView(ui.text(label, 15, ui.medium, ui.strong), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        if (value != null) row.addView(ui.text(value, 14, ui.regular, ui.muted));
+        TextView chevron = ui.text("\u203a", 22, ui.medium, ui.muted);
+        chevron.setPadding(ui.dp(10), 0, ui.dp(4), ui.dp(2));
+        row.addView(chevron);
+        row.setContentDescription(label);
+        card.addView(row);
+        return row;
+    }
+
+    private void navigationRow(LinearLayout card, String label, String value, Page target) {
+        ui.pressable(valueRow(card, label, value), () -> go(target));
     }
 
     private void heading(String title) {
@@ -327,7 +514,7 @@ public final class ThemesPage {
         box.setGravity(Gravity.CENTER_VERTICAL);
         box.setPadding(ui.dp(16), ui.dp(12), ui.dp(12), ui.dp(12));
         box.setBackground(ui.outlined(ui.card, ui.brand, 14));
-        box.addView(ui.text("Restart to repaint every screen.", 14, ui.medium, ui.text),
+        box.addView(ui.text("Restart Discord to apply your changes.", 14, ui.medium, ui.text),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         TextView button = ui.text("Restart", 14, ui.bold, ui.onBrand);
         button.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));

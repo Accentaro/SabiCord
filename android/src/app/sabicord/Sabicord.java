@@ -10,6 +10,9 @@ import app.sabicord.bridge.OpVisitor;
 import app.sabicord.bridge.OpWalker;
 import app.sabicord.bridge.PropTable;
 import app.sabicord.bridge.StructureLog;
+import app.sabicord.packs.EmojiOverrides;
+import app.sabicord.packs.FontOverrides;
+import app.sabicord.packs.IconOverrides;
 import app.sabicord.settings.SettingsEntry;
 import app.sabicord.settings.ThemesPage;
 import app.sabicord.theme.BaseDetector;
@@ -67,6 +70,31 @@ public final class Sabicord implements IXposedHookLoadPackage {
         baseDetector = new BaseDetector(props);
         themes = new Themes(new File(root, "themes"), recolour, surfaces, diagnostics);
         themes.load();
+        // Packs apply from the start of a launch: Phoenix caches fonts and icons once loaded.
+        java.util.Map<String, File> icons = themes.iconPack();
+        if (icons != null && !icons.isEmpty()) {
+            try {
+                new IconOverrides(icons, param.packageName, diagnostics).install();
+            } catch (Throwable error) {
+                diagnostics.error("icon pack hook", error);
+            }
+        }
+        java.util.Map<String, java.util.List<app.sabicord.themes.ThemePackage.FontVariant>> fonts = themes.fontPack();
+        if (fonts != null && !fonts.isEmpty()) {
+            try {
+                new FontOverrides(fonts, diagnostics).install();
+            } catch (Throwable error) {
+                diagnostics.error("font pack hook", error);
+            }
+        }
+        app.sabicord.themes.ThemePackage.EmojiPack emoji = themes.emojiPack();
+        if (emoji != null) {
+            try {
+                new EmojiOverrides(emoji, new File(root, "cache/emoji/" + themes.emojiKey()), diagnostics).install();
+            } catch (Throwable error) {
+                diagnostics.error("emoji pack hook", error);
+            }
+        }
         ThemesPage page = new ThemesPage(themes, diagnostics);
         settings = new SettingsEntry(props, row -> status(row, themes), page::open);
         // Surfaces reads guest colours before the recolourer changes them.
