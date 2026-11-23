@@ -1,0 +1,20 @@
+{
+	"format": 1,
+	"id": "dev.benjii.gtci",
+	"name": "GIF to Chat Input",
+	"description": "Prevents GIFs from auto-sending from the picker and holds them in the chatbox.",
+	"author": "Benjii <463702169443368970>",
+	"contributors": [
+		"j <1356632712861192242>"
+	],
+	"icon": "GifIcon",
+	"version": "0.0.1",
+	"dependencies": {
+		"sabicord.api": {
+			"version": ">=1 <2"
+		}
+	},
+	"dist": {
+		"script": "index.js"
+	}
+}
