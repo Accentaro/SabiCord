@@ -1,0 +1,20 @@
+{
+	"format": 1,
+	"id": "dev.benjii.better-you-bar",
+	"name": "BetterYouBar",
+	"description": "Adds Favorites and Settings shortcuts to the You bar.",
+	"author": "Benjii <463702169443368970>",
+	"contributors": [
+		"j <1356632712861192242>"
+	],
+	"icon": "StarIcon",
+	"version": "0.0.1",
+	"dependencies": {
+		"sabicord.api": {
+			"version": ">=1 <2"
+		}
+	},
+	"dist": {
+		"script": "index.js"
+	}
+}
