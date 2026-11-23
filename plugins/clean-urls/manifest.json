@@ -1,0 +1,16 @@
+{
+	"format": 1,
+	"id": "dev.benjii.clean-urls",
+	"name": "Clean URLs",
+	"description": "Removes tracking parameters (utm_*, fbclid, si and more) from links in messages before they are sent, using ClearURLs' rules.",
+	"author": "Benjii <463702169443368970>",
+	"version": "1.0.0",
+	"dependencies": {
+		"sabicord.api": {
+			"version": ">=1 <2"
+		}
+	},
+	"dist": {
+		"script": "index.js"
+	}
+}
