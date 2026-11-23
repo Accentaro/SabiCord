@@ -24,14 +24,22 @@ final class FilePicker {
 
     private FilePicker() {}
 
+    /** Themes and plugins: JSON or ZIP files. */
     static void open(Activity activity, Consumer<Uri> onPicked) throws Exception {
+        open(activity, new String[] {"application/json", "application/zip", "text/plain", "application/octet-stream"}, onPicked);
+    }
+
+    static void openImage(Activity activity, Consumer<Uri> onPicked) throws Exception {
+        open(activity, new String[] {"image/*"}, onPicked);
+    }
+
+    private static void open(Activity activity, String[] mimeTypes, Consumer<Uri> onPicked) throws Exception {
         hook(activity.getClass());
         pending = onPicked;
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("*/*")
-                .putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"application/json", "application/zip", "text/plain",
-                        "application/octet-stream"});
+                .putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes);
         activity.startActivityForResult(intent, REQUEST);
     }
 

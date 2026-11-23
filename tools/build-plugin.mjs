@@ -5,8 +5,9 @@
 // usage: node tools/build-plugin.mjs <plugin dir> [out.zip]
 //   <plugin dir>   manifest.json and index.ts(x) or js/index.ts(x)
 //   out.zip        default: build/plugins/<plugin id>.zip
-// Imports other than the plugin's own files become globals' stubs: Sabicord plugins get their API as arguments
-// (`start({ messages, storage, net })`), not from imports.
+// `@sabicord/api` imports are bundled from api/sabicord-api, with JSX running through its runtime. Every other import
+// that is not the plugin's own file becomes a stub: Valenced plugins' imports are only ever read by code Phoenix does
+// not run.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -26,11 +27,17 @@ mkdirSync(dirname(out), { recursive: true })
 
 const { rolldown } = await import(pathToFileURL(createRequire(findPackageJson(pluginDir)).resolve('rolldown')).href)
 const STUB = '\0sabicord-stub'
+const apiSource = join(here, '..', 'api', 'sabicord-api', 'src')
+const API_MODULES = { '@sabicord/api': 'index.ts', '@sabicord/api/components': 'components.ts', '@sabicord/api/jsx-runtime': 'jsx-runtime.ts' }
 const bundle = await rolldown({
 	input: entry,
 	shimMissingExports: true,
 	logLevel: 'silent',
+	transform: { jsx: { runtime: 'automatic', importSource: '@sabicord/api' } },
 	plugins: [{
+		name: 'sabicord-api',
+		resolveId: id => (API_MODULES[id] ? join(apiSource, API_MODULES[id]) : null),
+	}, {
 		name: 'stub-imports',
 		resolveId: id => (id === STUB || !(id.startsWith('.') || id.startsWith('/') || /^[A-Za-z]:[\\/]/.test(id)) ? STUB : null),
 		load: id => (id === STUB ? 'export default globalThis.valenced' : null),

@@ -1,0 +1,12 @@
+{
+	"name": "@sabicord/api",
+	"version": "1.0.0",
+	"private": true,
+	"description": "Sabicord's plugin API. Plugins import from it the way Valenced plugins import from @valenced/*; tools/build-plugin.mjs bundles it into the plugin.",
+	"types": "./src/index.ts",
+	"exports": {
+		".": "./src/index.ts",
+		"./components": "./src/components.ts",
+		"./jsx-runtime": "./src/jsx-runtime.ts"
+	}
+}

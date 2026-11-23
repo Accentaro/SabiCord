@@ -1,6 +1,7 @@
 // Sabicord's plugin runtime, the JS half. Runs once per launch before any plugin; PluginRuntime drives it through
 // globalThis.__sabicord. Plugins are built the way Valenced builds them: one script whose value is the module's
-// exports, with `default` set to `plugin({ ... })`.
+// exports, with `default` set to the plugin's definition. A plugin reaches this runtime through `@sabicord/api`, whose
+// exports read the host object `hostApi(id)` builds, handed over in globalThis.__sabicordPlugin while the script loads.
 'use strict';
 (function () {
 	/** Calls Java (PluginRuntime.host) with JSON in and out. */
@@ -25,19 +26,17 @@
 	const beforeSend = [];
 	/** Work plugins deferred from start: { id, fn }. */
 	const deferred = [];
-	/** Button callbacks by id: { id (plugin), fn }. */
+	/** Callbacks Java calls by number (buttons, settings handlers, pickers): { id (plugin), fn, once }. */
 	const callbacks = {};
+	/** The callbacks of each plugin's last settings page; the next render replaces them. */
+	const pageCallbacks = {};
 	let nextCallback = 1;
 
-	/** A plugin's declared settings ({ key: { type, label, description, default } }) with their saved values. */
-	const settingsOf = id => {
-		const schema = loaded[id].definition.settings ?? {};
-		const saved = (call('storage.get', { plugin: id }) ?? {}).settings ?? {};
-		const values = {};
-		for (const [key, field] of Object.entries(schema)) values[key] = key in saved ? saved[key] : field.default;
-		return values;
+	const register = (id, fn, once) => {
+		const callback = nextCallback++;
+		callbacks[callback] = { id, fn, once };
+		return callback;
 	};
-
 	const report = (id, error) => call('error', { plugin: id, message: String((error && error.stack) || error) });
 	const remove = (list, item) => {
 		const index = list.indexOf(item);
@@ -54,6 +53,76 @@
 	};
 	const info = id => ({ id, manifest: call('plugin.manifest', { plugin: id }), reportError: error => report(id, error) });
 
+	/** What `@sabicord/api` exports for plugin `id`. */
+	const hostApi = id => {
+		const entry = loaded[id];
+		return {
+			info: info(id),
+			cleanup: fn => entry.cleanups.push(fn),
+			storage: {
+				get: key => (call('storage.get', { plugin: id }) ?? {})[key],
+				set: (key, value) => call('storage.set', { plugin: id, key, value }),
+			},
+			net: {
+				/** Blocking GET; runs on the plugin thread, never Discord's. */
+				fetchText: url => call('net.fetchText', { url }),
+			},
+			log: message => call('log', { plugin: id, message: String(message) }),
+			/** Runs fn after every plugin has started, on the plugin thread: the place for slow work (network). */
+			defer: fn => deferred.push({ id, fn }),
+			messages: {
+				/** handler(message) may change message.content before it is sent or edited. */
+				onBeforeSend(handler) {
+					const item = { id, handler };
+					beforeSend.push(item);
+					return () => remove(beforeSend, item);
+				},
+			},
+			chat: {
+				/** Types text into the chat box at the cursor; false when no chat box is open. */
+				insertText: text => call('chat.insertText', { text: String(text) }) === true,
+			},
+			navigation: {
+				/** Opens a server by id, or Favorites with '@favorites' (Valenced's transitionToGuild). */
+				openGuild: guild => call('navigation.openGuild', { guild: String(guild) }) === true,
+				/** Opens Discord's Settings. */
+				openSettings: () => call('navigation.openSettings', {}) === true,
+			},
+			ui: {
+				/**
+				 * A button cloned from the node with semantic id `after` and placed after it: same look, `icon` (a
+				 * `res://ic_mana_*` uri) and `label`. `onPress` runs on the plugin thread.
+				 */
+				addButton({ after, icon, label, onPress }) {
+					call('ui.addButton', { plugin: id, callback: register(id, onPress), after, icon, label });
+				},
+				/** Opens the colour picker on the current colour (0xRRGGBB); onSelect gets the chosen one. */
+				showColourPicker: (colour, onSelect) => call('ui.pickColour', { plugin: id, callback: register(id, onSelect, true), colour }),
+				/** Opens the gallery; onPick gets the path of a copy scaled down to fit maxWidth x maxHeight. */
+				pickImage: ({ maxWidth, maxHeight }, onPick) =>
+					call('ui.pickImage', { plugin: id, callback: register(id, onPick, true), maxWidth, maxHeight }),
+				deleteImage: path => call('ui.deleteImage', { plugin: id, path }),
+			},
+		};
+	};
+
+	/** A settings page as plain JSON: the handlers become callback numbers Java calls back through `callback`. */
+	const serialize = (id, node) => {
+		if (Array.isArray(node)) return node.map(child => serialize(id, child));
+		if (node === null || typeof node !== 'object') return node;
+		const props = {};
+		for (const [key, value] of Object.entries(node.props)) {
+			if (typeof value === 'function') {
+				const callback = register(id, value);
+				(pageCallbacks[id] ??= []).push(callback);
+				props[key] = { $cb: callback };
+			} else {
+				props[key] = value && typeof value === 'object' ? serialize(id, value) : value;
+			}
+		}
+		return { $: node.$, props, children: node.children.map(child => serialize(id, child)) };
+	};
+
 	/** Valenced's themes API, recording into `groups`. */
 	const themesApi = groups => {
 		const group = id => (groups[id] ??= { name: id, themes: {}, iconPacks: {}, fontPacks: {}, emojiPacks: {} });
@@ -69,10 +138,12 @@
 	globalThis.__sabicord = {
 		/** Evaluates a plugin's script and keeps its definition. */
 		load(id) {
+			loaded[id] = { definition: null, cleanups: [] };
+			globalThis.__sabicordPlugin = hostApi(id);
 			const exports = (0, eval)(call('plugin.code', { plugin: id }));
 			const definition = exports && (exports.default ?? exports);
-			if (!definition || typeof definition !== 'object') throw new Error('the script does not export plugin({ ... })');
-			loaded[id] = { definition, cleanups: [] };
+			if (!definition || typeof definition !== 'object') throw new Error('the script does not export a plugin definition');
+			loaded[id].definition = definition;
 			return true;
 		},
 
@@ -111,55 +182,11 @@
 			return Object.keys(result).length ? result : undefined;
 		},
 
-		/** Runs start with Sabicord's runtime API. */
+		/** Runs start. */
 		start(id) {
 			const entry = loaded[id];
 			if (typeof entry.definition.start !== 'function') return;
-			entry.definition.start({
-				plugin: info(id),
-				cleanup: fn => entry.cleanups.push(fn),
-				messages: {
-					/** handler(message) may change message.content before it is sent or edited. */
-					onBeforeSend(handler) {
-						const item = { id, handler };
-						beforeSend.push(item);
-						return () => remove(beforeSend, item);
-					},
-				},
-				storage: {
-					get: key => (call('storage.get', { plugin: id }) ?? {})[key],
-					set: (key, value) => call('storage.set', { plugin: id, key, value }),
-				},
-				net: {
-					/** Blocking GET; runs on the plugin thread, never Discord's. */
-					fetchText: url => call('net.fetchText', { url }),
-				},
-				settings: settingsOf(id),
-				/** Runs fn after every plugin has started, on the plugin thread: the place for slow work (network). */
-				defer: fn => deferred.push({ id, fn }),
-				ui: {
-					/**
-					 * A button cloned from the node with semantic id `after` and placed after it: same look, `icon` (a Discord
-					 * asset name such as 'StarIcon', or res://ic_mana_*) and `label`. `onPress` runs on the plugin thread.
-					 */
-					addButton({ after, icon, label, onPress }) {
-						const callback = nextCallback++;
-						callbacks[callback] = { id, fn: onPress };
-						call('ui.addButton', { plugin: id, callback, after, icon, label });
-					},
-				},
-				navigation: {
-					/** Opens a server by id, or Favorites with '@favorites' (Valenced's transitionToGuild). */
-					openGuild: guild => call('navigation.openGuild', { guild: String(guild) }) === true,
-					/** Opens Discord's Settings. */
-					openSettings: () => call('navigation.openSettings', {}) === true,
-				},
-				chat: {
-					/** Types text into the chat box at the cursor; false when no chat box is open. */
-					insertText: text => call('chat.insertText', { text: String(text) }) === true,
-				},
-				log: message => call('log', { plugin: id, message: String(message) }),
-			});
+			entry.definition.start({ plugin: info(id), cleanup: fn => entry.cleanups.push(fn) });
 		},
 
 		runDeferred() {
@@ -172,24 +199,27 @@
 			}
 		},
 
-		/** A tap on a plugin's button. */
-		callback(callback) {
+		/** A button tap, a settings handler or a picker result; `json` is the value as JSON text, when there is one. */
+		callback(callback, json) {
 			const entry = callbacks[callback];
 			if (!entry) return;
+			if (entry.once) delete callbacks[callback];
 			try {
-				entry.fn();
+				entry.fn(json === undefined ? undefined : JSON.parse(json));
 			} catch (error) {
 				report(entry.id, error);
 			}
 		},
 
-		/** The settings a plugin declares, for the Plugins page: [{ key, type, label, description, value }]. */
+		hasSettings: id => typeof loaded[id]?.definition?.SettingsComponent === 'function',
+
+		/** The plugin's settings page as JSON ({ $, props, children }), or undefined when it has none. */
 		settings(id) {
-			const schema = loaded[id]?.definition.settings ?? {};
-			const values = settingsOf(id);
-			return Object.entries(schema).map(([key, field]) => ({
-				key, type: field.type ?? 'switch', label: field.label ?? key, description: field.description ?? '', value: values[key],
-			}));
+			const component = loaded[id]?.definition?.SettingsComponent;
+			if (typeof component !== 'function') return undefined;
+			for (const callback of pageCallbacks[id] ?? []) delete callbacks[callback];
+			pageCallbacks[id] = [];
+			return serialize(id, component());
 		},
 
 		/** How many message hooks are registered; Java skips messages entirely when there are none. */

@@ -145,7 +145,7 @@ public final class UiBridge implements OpVisitor {
     /** Presses a node by semantic id; false when it is not on screen. */
     public boolean pressSemantic(String id) {
         Integer node = semantic.get(id);
-        return node != null && press(node);
+        return node != null && send(DispatchFilter.batch(new int[][] {{node, pressEvent}}, new byte[] {8, 0, 0, 0, 0}));
     }
 
     /** Opens a server, or Favorites for {@code @favorites}, by pressing its item on the server rail. */
@@ -170,10 +170,6 @@ public final class UiBridge implements OpVisitor {
 
     /** Opens Discord's Settings through Phoenix's own deep link, the route its links into Settings take. */
     public boolean openSettings() { return DeepLink.open("settings", diagnostics); }
-
-    private boolean press(int node) {
-        return send(DispatchFilter.batch(new int[][] {{node, pressEvent}}, new byte[] {8, 0, 0, 0, 0}));
-    }
 
     /** A tap on row {@code index} of {@code list}, as the host reports it. */
     private boolean pressRow(int list, int index) {
@@ -343,13 +339,5 @@ public final class UiBridge implements OpVisitor {
             ops.children(copy, copies);
         }
         return copy;
-    }
-
-    /** Icons by Valenced asset name ({@code StarIcon}) or Phoenix name ({@code res://ic_mana_star}). */
-    public static String iconUri(String icon) {
-        if (icon.startsWith("res://") || icon.startsWith("https://") || icon.startsWith("data:")) return icon;
-        String name = icon.replaceAll("Icon$", "").replaceAll("([a-z0-9])([A-Z])", "$1_$2").replaceAll("([A-Z])([A-Z][a-z])", "$1_$2")
-                .toLowerCase(java.util.Locale.ROOT).replace('-', '_');
-        return "res://ic_mana_" + name;
     }
 }

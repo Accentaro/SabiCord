@@ -29,6 +29,7 @@ final class Ui {
     final Activity activity;
     final int page, card, text, strong, muted, brand, onBrand, border, critical;
     final Typeface regular, medium, bold;
+    private java.util.Map<String, String> aliases;
 
     Ui(Activity activity, CompiledTheme theme) {
         this.activity = activity;
@@ -78,15 +79,45 @@ final class Ui {
         view.setOnClickListener(v -> action.run());
     }
 
-    /** A Phoenix icon by resource name, tinted; null when this build lacks it. */
+    /** A Phoenix icon by name (`ic_mana_star`), tinted; null when this build lacks it. */
     ImageView icon(String name, int tint, int size) {
-        int id = activity.getResources().getIdentifier(name, "drawable", activity.getPackageName());
+        int id = drawable(name);
         if (id == 0) return null;
         ImageView view = new ImageView(activity);
         view.setImageResource(id);
         view.setImageTintList(ColorStateList.valueOf(tint));
         view.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
         return view;
+    }
+
+    /** Most icons are drawables of that name; the rest are named in Phoenix's alias file, which points at the real one. */
+    private int drawable(String name) {
+        int id = activity.getResources().getIdentifier(name, "drawable", activity.getPackageName());
+        if (id != 0) return id;
+        if (aliases == null) {
+            java.util.Map<String, String> loaded = new java.util.HashMap<>();
+            try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(
+                    activity.getAssets().open("phoenix_fat_client_aliases.txt"), java.nio.charset.StandardCharsets.UTF_8))) {
+                for (String line; (line = reader.readLine()) != null; ) {
+                    String[] fields = line.trim().split(" ");
+                    if (fields.length == 3 && fields[0].equals("drawable")) loaded.put(fields[1], fields[2]);
+                }
+            } catch (java.io.IOException unavailable) {
+                // Without the file only directly named drawables resolve.
+            }
+            aliases = loaded;
+        }
+        String real = aliases.get(name);
+        return real == null ? 0 : activity.getResources().getIdentifier(real, "drawable", activity.getPackageName());
+    }
+
+    /** A switch in Phoenix's colours. Set the listener after the state, so setting it does not report a change. */
+    android.widget.Switch toggle(boolean on) {
+        android.widget.Switch toggle = new android.widget.Switch(activity);
+        toggle.setChecked(on);
+        toggle.setThumbTintList(new ColorStateList(new int[][] {{android.R.attr.state_checked}, {}}, new int[] {onBrand, muted}));
+        toggle.setTrackTintList(new ColorStateList(new int[][] {{android.R.attr.state_checked}, {}}, new int[] {brand, border | 0xff000000}));
+        return toggle;
     }
 
     /** A radio ring: an outline, filled with a dot when selected. */

@@ -317,18 +317,12 @@ public final class ThemesPage {
             LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
             textParams.rightMargin = ui.dp(8);
             card.addView(texts, textParams);
-            android.widget.Switch toggle = new android.widget.Switch(activity);
-            toggle.setChecked(plugins.isEnabled(plugin.id));
-            toggle.setThumbTintList(new android.content.res.ColorStateList(new int[][] {{android.R.attr.state_checked}, {}},
-                    new int[] {ui.onBrand, ui.muted}));
-            toggle.setTrackTintList(new android.content.res.ColorStateList(new int[][] {{android.R.attr.state_checked}, {}},
-                    new int[] {ui.brand, ui.border | 0xff000000}));
+            android.widget.Switch toggle = ui.toggle(plugins.isEnabled(plugin.id));
             toggle.setContentDescription(plugin.name + " on");
             toggle.setOnCheckedChangeListener((view, on) -> apply(() -> plugins.setEnabled(plugin.id, on)));
             card.addView(toggle);
             card.setContentDescription(plugin.name);
-            String settingsJson = running.contains(plugin.id) ? runtime.settings(plugin.id) : null;
-            if (settingsJson != null && !settingsJson.equals("[]")) {
+            if (running.contains(plugin.id) && runtime.hasSettings(plugin.id)) {
                 texts.addView(ui.text("Tap for settings", 12, ui.medium, ui.brand), ui.fill(4));
                 ui.pressable(card, () -> pluginSettings(plugin));
             }
@@ -344,42 +338,25 @@ public final class ThemesPage {
                 : "Plugins load at launch, so turning one on or off applies after a restart. Long-press a plugin to see who made it or to remove it.");
     }
 
-    /** A plugin's declared settings as switches. Plugins read them at start, so changes apply after a restart. */
+    /** A plugin's settings page. The plugin describes it; it is drawn again from a fresh description after each change. */
     private void pluginSettings(PluginRepository.Plugin plugin) {
         LinearLayout rows = new LinearLayout(activity);
         rows.setOrientation(LinearLayout.VERTICAL);
         Dialog sheet = ui.sheet(plugin.name, rows);
-        try {
-            org.json.JSONArray fields = new org.json.JSONArray(runtime.settings(plugin.id));
-            for (int i = 0; i < fields.length(); i++) {
-                org.json.JSONObject field = fields.getJSONObject(i);
-                if (!"switch".equals(field.optString("type"))) continue;
-                String key = field.getString("key");
-                String description = field.optString("description", "");
-                View row = ui.sheetRow(rows, null, field.optString("label", key), description.isEmpty() ? null : description, ui.strong, null);
-                android.widget.Switch toggle = new android.widget.Switch(activity);
-                toggle.setChecked(field.optBoolean("value", false));
-                toggle.setThumbTintList(new android.content.res.ColorStateList(new int[][] {{android.R.attr.state_checked}, {}},
-                        new int[] {ui.onBrand, ui.muted}));
-                toggle.setTrackTintList(new android.content.res.ColorStateList(new int[][] {{android.R.attr.state_checked}, {}},
-                        new int[] {ui.brand, ui.border | 0xff000000}));
-                toggle.setOnCheckedChangeListener((view, on) -> {
-                    try {
-                        runtime.setSetting(plugin.id, key, on);
-                        changed = true;
-                    } catch (Exception e) {
-                        diagnostics.error("plugin setting", e);
-                    }
-                });
-                ((LinearLayout) row).addView(toggle);
+        Runnable[] draw = new Runnable[1];
+        PluginPage drawer = new PluginPage(ui, (callback, json) -> runtime.callback(callback, json, () -> main.post(draw[0])));
+        runtime.setPickers(new PluginPickers(ui, diagnostics, () -> main.post(draw[0])));
+        draw[0] = () -> {
+            try {
+                String tree = runtime.settings(plugin.id);
+                if (tree == null) return;
+                rows.removeAllViews();
+                drawer.render(rows, new org.json.JSONObject(tree));
+            } catch (Exception e) {
+                diagnostics.error("plugin settings", e);
             }
-        } catch (Exception e) {
-            diagnostics.error("plugin settings", e);
-        }
-        TextView note = ui.text("Changes apply after a restart.", 12, ui.regular, ui.muted);
-        note.setPadding(ui.dp(4), 0, ui.dp(4), 0);
-        rows.addView(note, ui.fill(12));
-        sheet.setOnDismissListener(d -> render());
+        };
+        draw[0].run();
         sheet.show();
     }
 

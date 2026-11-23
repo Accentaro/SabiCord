@@ -148,6 +148,7 @@ public final class PluginRepository {
         if (!id.matches("[a-zA-Z0-9._-]{1,100}")) return;
         Files.deleteTree(new File(root, id));
         Files.deleteTree(storageFile(id));
+        Files.deleteTree(dataDirectory(id));
         JSONObject enabled = state.optJSONObject("enabled");
         if (enabled != null) enabled.remove(id);
         save();
@@ -168,6 +169,11 @@ public final class PluginRepository {
     /** Where a plugin's storage lives (plugin settings and data; kept apart from its files so updates keep it). */
     public File storageFile(String id) {
         return new File(root.getParentFile(), "storage/" + id + ".json");
+    }
+
+    /** Where files a plugin saves (images it asked the user for) live; removed with the plugin. */
+    public File dataDirectory(String id) {
+        return new File(root.getParentFile(), "storage/" + id);
     }
 
     private void save() throws Exception {

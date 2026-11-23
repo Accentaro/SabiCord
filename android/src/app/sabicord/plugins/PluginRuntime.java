@@ -40,6 +40,7 @@ public final class PluginRuntime {
     private JsEngine engine;
     private volatile ChatBridge chat;
     private volatile UiBridge ui;
+    private volatile Pickers pickers;
     private volatile int messageHooks;
 
     public PluginRuntime(PluginRepository repository, Diagnostics diagnostics) {
@@ -57,42 +58,52 @@ public final class PluginRuntime {
 
     public void setChat(ChatBridge chat) { this.chat = chat; }
 
+    public void setPickers(Pickers pickers) { this.pickers = pickers; }
+
     public void setUi(UiBridge ui) {
         this.ui = ui;
-        ui.setOnButton(callback -> {
-            if (engine != null) thread.execute(() -> {
-                try {
-                    engine.eval("__sabicord.callback(" + callback + ")", "button", HOOK_TIMEOUT_MS * 4);
-                } catch (Throwable error) {
-                    diagnostics.error("plugin button", error);
-                }
-            });
+        ui.setOnButton(callback -> callback(callback, null, null));
+    }
+
+    /**
+     * Runs a callback a plugin registered (a button, a settings handler, a picker) on the plugin thread, with
+     * {@code json} as its value when there is one, then {@code done}.
+     */
+    public void callback(int callback, String json, Runnable done) {
+        if (engine == null) return;
+        String script = "__sabicord.callback(" + callback + (json == null ? "" : ", " + JSONObject.quote(json)) + ")";
+        thread.execute(() -> {
+            try {
+                engine.eval(script, "callback", HOOK_TIMEOUT_MS * 4);
+            } catch (Throwable error) {
+                diagnostics.error("plugin callback", error);
+            }
+            if (done != null) done.run();
         });
     }
 
-    /** A loaded plugin's declared settings as JSON ([{key, type, label, description, value}]), or null. */
+    /** True when a loaded plugin has a settings page. */
+    public boolean hasSettings(String pluginId) {
+        return "true".equals(evalPlugin(pluginId, "hasSettings"));
+    }
+
+    /** A loaded plugin's settings page as JSON ({$, props, children}), or null. */
     public String settings(String pluginId) {
+        return evalPlugin(pluginId, "settings");
+    }
+
+    private String evalPlugin(String pluginId, String function) {
         if (engine == null) return null;
         for (PluginRepository.Plugin plugin : running) {
             if (!plugin.id.equals(pluginId)) continue;
             try {
-                return run(() -> engine.eval("__sabicord.settings(" + JSONObject.quote(pluginId) + ")", "settings", HOOK_TIMEOUT_MS),
+                return run(() -> engine.eval("__sabicord." + function + "(" + JSONObject.quote(pluginId) + ")", function, HOOK_TIMEOUT_MS),
                         HOOK_TIMEOUT_MS + 500);
             } catch (Throwable error) {
-                diagnostics.error("plugin settings", error);
+                diagnostics.error("plugin " + function, error);
             }
         }
         return null;
-    }
-
-    /** Saves one setting; plugins read settings at start, so it applies after a restart. */
-    public void setSetting(String pluginId, String key, Object value) throws Exception {
-        File file = repository.storageFile(pluginId);
-        JSONObject storage = file.isFile() ? new JSONObject(Files.readText(file)) : new JSONObject();
-        JSONObject settings = storage.optJSONObject("settings");
-        if (settings == null) storage.put("settings", settings = new JSONObject());
-        settings.put(key, value);
-        Files.write(file, storage.toString().getBytes(StandardCharsets.UTF_8));
     }
 
     /** A GIF was picked: true when a plugin cancelled sending it. Fails open (sends) when slow or broken. */
@@ -221,8 +232,27 @@ public final class PluginRuntime {
             case "ui.addButton": {
                 UiBridge bridge = ui;
                 if (bridge == null) throw new IllegalStateException("plugin UI is not available");
-                bridge.addButton(args.getInt("callback"), args.getString("after"), UiBridge.iconUri(args.getString("icon")),
-                        args.optString("label", ""));
+                bridge.addButton(args.getInt("callback"), args.getString("after"), args.getString("icon"), args.optString("label", ""));
+                return null;
+            }
+            case "ui.pickColour": {
+                Pickers picker = pickers;
+                if (picker == null) throw new IllegalStateException("pickers are not available");
+                int callback = args.getInt("callback");
+                picker.colour(args.getInt("colour"), colour -> callback(callback, String.valueOf(colour), null));
+                return null;
+            }
+            case "ui.pickImage": {
+                Pickers picker = pickers;
+                if (picker == null) throw new IllegalStateException("pickers are not available");
+                int callback = args.getInt("callback");
+                picker.image(repository.dataDirectory(plugin.id), args.getInt("maxWidth"), args.getInt("maxHeight"),
+                        path -> callback(callback, JSONObject.quote(path), null));
+                return null;
+            }
+            case "ui.deleteImage": {
+                File image = new File(args.getString("path")).getCanonicalFile();
+                if (image.getPath().startsWith(repository.dataDirectory(plugin.id).getCanonicalPath() + File.separator)) image.delete();
                 return null;
             }
             case "navigation.openGuild": {
