@@ -1,0 +1,148 @@
+package app.sabicord;
+
+import android.view.View;
+
+import java.io.File;
+
+import app.sabicord.bridge.Batch;
+import app.sabicord.bridge.HostViews;
+import app.sabicord.bridge.OpVisitor;
+import app.sabicord.bridge.OpWalker;
+import app.sabicord.bridge.PropTable;
+import app.sabicord.bridge.StructureLog;
+import app.sabicord.settings.SettingsEntry;
+import app.sabicord.settings.ThemesPage;
+import app.sabicord.theme.BaseDetector;
+import app.sabicord.theme.ChatColors;
+import app.sabicord.theme.Recolour;
+import app.sabicord.theme.Surfaces;
+import app.sabicord.themes.Themes;
+import de.robv.android.xposed.IXposedHookLoadPackage;
+import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.XposedHelpers;
+import de.robv.android.xposed.callbacks.XC_LoadPackage;
+
+/**
+ * Sabicord's entry in Discord Phoenix. Owns every piece and installs the hooks:
+ * <ul>
+ *   <li>{@code GuestHost.applyOps([BI)V} (JNI-bound): each UI op batch is walked once by the surfaces tracker, the
+ *   recolourer and the settings row, then handed on (edited copy or original).</li>
+ *   <li>{@code ChatViewManager.updateRows}: chat row colours.</li>
+ * </ul>
+ * Files live in {@code files/sabicord/}. Every hook fails open: on any error the original call goes through.
+ */
+public final class Sabicord implements IXposedHookLoadPackage {
+    private Diagnostics diagnostics;
+    private OpVisitor[] visitors;
+    private Surfaces surfaces;
+    private Recolour recolour;
+    private BaseDetector baseDetector;
+    private Themes themes;
+    private SettingsEntry settings;
+    private HostViews views;
+
+    @Override
+    public void handleLoadPackage(XC_LoadPackage.LoadPackageParam param) {
+        if (!param.packageName.equals(param.processName)) return;
+        File root = new File(new File(param.appInfo.dataDir, "files"), "sabicord");
+        if (!root.isDirectory() && !root.mkdirs()) return;
+        diagnostics = new Diagnostics(new File(root, "diagnostics.txt"));
+        try {
+            start(param, root);
+        } catch (Throwable error) {
+            diagnostics.error("start failed; Sabicord is off", error);
+        }
+    }
+
+    private void start(XC_LoadPackage.LoadPackageParam param, File root) throws Exception {
+        PropTable props = PropTable.find(param.appInfo.sourceDir, buildKey(param), new File(root, "prop-table.txt"),
+                param.classLoader);
+        if (props == null) {
+            diagnostics.error("prop table not found; Sabicord is off", new IllegalStateException(buildKey(param)));
+            return;
+        }
+        diagnostics.setProps(props);
+        surfaces = new Surfaces(props);
+        recolour = new Recolour(props, diagnostics);
+        baseDetector = new BaseDetector(props);
+        themes = new Themes(new File(root, "themes"), recolour, surfaces, diagnostics);
+        themes.load();
+        ThemesPage page = new ThemesPage(themes, diagnostics);
+        settings = new SettingsEntry(props, row -> status(row, themes), page::open);
+        // Surfaces reads guest colours before the recolourer changes them.
+        visitors = new File(root, "debug-structure").exists()
+                ? new OpVisitor[] {new StructureLog(props), surfaces, recolour, settings}
+                : new OpVisitor[] {surfaces, recolour, settings};
+        diagnostics.info("started: " + props.size() + " props, theme " + themes.activeName());
+
+        XposedHelpers.findAndHookMethod("com.discord.nativeapp.bridge.GuestHost", param.classLoader, "applyOps",
+                byte[].class, int.class, new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam call) {
+                        beforeOps(call);
+                    }
+
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam call) {
+                        afterOps(call.thisObject);
+                    }
+                });
+
+        // Chat rows: the (View, rows json, ...) overload is the framework-visible one, with no app-specific types.
+        XposedHelpers.findAndHookMethod("com.discord.chat.presentation.root.ChatViewManager", param.classLoader,
+                "updateRows", View.class, String.class, boolean.class, String.class, int.class, boolean.class,
+                boolean.class, boolean.class, new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam call) {
+                        try {
+                            call.args[1] = ChatColors.rewrite((String) call.args[1], recolour);
+                        } catch (Throwable error) {
+                            diagnostics.error("chat rows", error);
+                        }
+                    }
+                });
+    }
+
+    private void beforeOps(XC_MethodHook.MethodHookParam call) {
+        try {
+            Batch batch = new Batch((byte[]) call.args[0], (Integer) call.args[1]);
+            // First pass: which base painted this batch, so the whole batch is themed for it.
+            baseDetector.reset();
+            if (OpWalker.walk(batch, baseDetector) == null && themes.setBase(baseDetector.winner())) {
+                diagnostics.info("base " + themes.baseName() + " (" + baseDetector.describe() + ")");
+            }
+            String stopped = OpWalker.walk(batch, visitors);
+            if (stopped != null) diagnostics.stopped(stopped);
+            if (batch.changed()) {
+                call.args[0] = batch.result();
+                call.args[1] = batch.resultLength();
+            }
+        } catch (Throwable error) {
+            diagnostics.error("applyOps", error);
+        }
+    }
+
+    private void afterOps(Object guestHost) {
+        try {
+            if (views == null) views = new HostViews(guestHost);
+            surfaces.apply(views);
+            settings.bind(views);
+        } catch (Throwable error) {
+            diagnostics.error("after applyOps", error);
+        }
+    }
+
+    /** A Sabicord row's value text in Settings. */
+    private static String status(SettingsEntry.Row row, Themes themes) {
+        switch (row) {
+            case CUSTOMIZATION: return themes.activeName();
+            default: return "Coming soon";
+        }
+    }
+
+    /** Identifies the app build, so the prop table's location is searched again after an update. */
+    private static String buildKey(XC_LoadPackage.LoadPackageParam param) {
+        File apk = new File(param.appInfo.sourceDir);
+        return param.packageName + "@" + apk.length() + "-" + apk.lastModified();
+    }
+}

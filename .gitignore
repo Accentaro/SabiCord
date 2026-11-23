@@ -1,0 +1,32 @@
+# Machine-only: signing key, device notes
+.local/
+
+# Build output
+build/
+out/
+target/
+*.apk
+*.dex
+*.p12
+*.jks
+
+# Dependencies
+node_modules/
+
+# Captures (may contain private chats or tokens)
+*.png
+*.bin
+*.hex
+!docs/**/*.png
+
+# Third-party material the prototype uses locally (Valenced-Plugins, GPL-3.0; Nocturne artwork). Not ours to publish
+# until Sabicord picks a licence; tools/theme-pack.mjs builds packages from Valenced-Plugins directly.
+research/theme-poc/tools/theme-kit.ts
+research/theme-poc/tools/nocturne-bg.jpg
+research/theme-poc/tools/phx-theme.txt
+research/theme-poc/tools/phx-theme-background.txt
+
+# Development notes, research and test tooling stay local; the repo holds only what builds and runs the mod.
+docs/
+research/
+tools/nav-check.sh

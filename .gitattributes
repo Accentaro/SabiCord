@@ -1,0 +1,6 @@
+# Keep LF everywhere: shell scripts break with CRLF, and the sources are written with LF.
+* text=auto eol=lf
+*.jpg binary
+*.png binary
+*.webp binary
+*.p12 binary
