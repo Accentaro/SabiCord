@@ -10,7 +10,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 module="$here/../android"
 out="$here/../build/android"
 key="$here/../.local/signing/sabicord-dev.p12"
-apk="${2:-$HOME/Downloads/discord-356207-phoenix-unlock-side.apk}"
+apk="${2:-$HOME/Downloads/discord-357200-phoenix-unlock-side.apk}"
 
 sdk="$HOME/AppData/Local/Android/Sdk"
 build_tools="$sdk/build-tools/36.1.0"
