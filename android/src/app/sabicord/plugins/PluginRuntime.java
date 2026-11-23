@@ -40,6 +40,7 @@ public final class PluginRuntime {
     private JsEngine engine;
     private volatile ChatBridge chat;
     private volatile UiBridge ui;
+    private volatile ChatboxBridge chatbox;
     private volatile Pickers pickers;
     private volatile int messageHooks;
 
@@ -57,6 +58,8 @@ public final class PluginRuntime {
     public boolean hasMessageHooks() { return messageHooks > 0; }
 
     public void setChat(ChatBridge chat) { this.chat = chat; }
+
+    public void setChatbox(ChatboxBridge chatbox) { this.chatbox = chatbox; }
 
     public void setPickers(Pickers pickers) { this.pickers = pickers; }
 
@@ -253,6 +256,12 @@ public final class PluginRuntime {
             case "ui.deleteImage": {
                 File image = new File(args.getString("path")).getCanonicalFile();
                 if (image.getPath().startsWith(repository.dataDirectory(plugin.id).getCanonicalPath() + File.separator)) image.delete();
+                return null;
+            }
+            case "chatbox.configure": {
+                ChatboxBridge bridge = chatbox;
+                if (bridge == null) throw new IllegalStateException("the chat box is not available");
+                bridge.configure(args.isNull("options") ? null : args.getJSONObject("options"));
                 return null;
             }
             case "navigation.openGuild": {

@@ -103,6 +103,10 @@
 					call('ui.pickImage', { plugin: id, callback: register(id, onPick, true), maxWidth, maxHeight }),
 				deleteImage: path => call('ui.deleteImage', { plugin: id, path }),
 			},
+			chatbox: {
+				/** The chat box's avatar and background; null puts it back as Discord draws it. */
+				configure: options => call('chatbox.configure', { plugin: id, options }),
+			},
 		};
 	};
 

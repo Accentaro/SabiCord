@@ -49,6 +49,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
     private HostViews views;
     private app.sabicord.plugins.ChatBridge chat;
     private app.sabicord.plugins.UiBridge ui;
+    private app.sabicord.plugins.ChatboxBridge chatbox;
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam param) {
@@ -136,8 +137,11 @@ public final class Sabicord implements IXposedHookLoadPackage {
             runtime.setChat(chat);
             ui = new app.sabicord.plugins.UiBridge(props, diagnostics);
             runtime.setUi(ui);
+            chatbox = new app.sabicord.plugins.ChatboxBridge(props, ui, diagnostics);
+            runtime.setChatbox(chatbox);
             app.sabicord.plugins.ChatBridge bridge = chat;
             app.sabicord.plugins.UiBridge uiBridge = ui;
+            app.sabicord.plugins.ChatboxBridge chatboxBridge = chatbox;
             try {
                 XposedHelpers.findAndHookMethod("com.discord.nativeapp.bridge.WasmRuntime", param.classLoader, "nativeDispatch",
                         long.class, byte[].class, new XC_MethodHook() {
@@ -147,7 +151,9 @@ public final class Sabicord implements IXposedHookLoadPackage {
                                 try {
                                     byte[] frame = (byte[]) call.args[1];
                                     // Events on our buttons, then cancelled GIF picks: the guest never hears of them.
-                                    byte[] ours = uiBridge.filter(frame);
+                                    byte[] avatar = chatboxBridge.filter(frame);
+                                    if (avatar != null) frame = avatar;
+                                    byte[] ours = frame.length == 0 ? null : uiBridge.filter(frame);
                                     if (ours != null) frame = ours;
                                     byte[] gifs = frame.length == 0 ? null : bridge.filter(frame, runtime::gifPick);
                                     if (gifs != null) frame = gifs;
@@ -176,6 +182,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
         walkers.add(settings);
         if (chat != null) walkers.add(chat);
         if (ui != null) walkers.add(ui);
+        if (chatbox != null) walkers.add(chatbox);
         visitors = walkers.toArray(new OpVisitor[0]);
         diagnostics.info("started: " + props.size() + " props, theme " + themes.activeName());
 
@@ -233,6 +240,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
                 if (chat != null) chat.setViews(views);
             }
             surfaces.apply(views);
+            if (chatbox != null) chatbox.apply(views);
             settings.bind(views);
         } catch (Throwable error) {
             diagnostics.error("after applyOps", error);

@@ -82,6 +82,16 @@ export interface ImageOptions {
 	maxHeight: number
 }
 
+export interface ChatboxOptions {
+	/** Your avatar at the left of the chat box. */
+	avatar: { show: boolean; status: boolean; collapseWhileTyping: boolean }
+	/** What the chat box is drawn on. `image` is a path from `ui.pickImage`. */
+	background:
+		| { kind: 'none' }
+		| { kind: 'colour'; colour: number; dim: number }
+		| { kind: 'image'; image: string; dim: number; blur: number }
+}
+
 /** What the runtime gives each plugin; `@sabicord/api` re-exports its parts. */
 export interface Host {
 	info: PluginInfo
@@ -99,4 +109,5 @@ export interface Host {
 		pickImage(options: ImageOptions, onPick: (path: string) => void): void
 		deleteImage(path: string): void
 	}
+	chatbox: { configure(options: ChatboxOptions | null): void }
 }

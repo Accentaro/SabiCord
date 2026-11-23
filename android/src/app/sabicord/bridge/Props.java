@@ -30,6 +30,11 @@ public final class Props {
         entries.add(new Entry(key, tag, Arrays.copyOfRange(source, at, end)));
     }
 
+    /** A true flag. */
+    public Props setTrue(int key) {
+        return key < 0 ? this : put(key, 2, new byte[0]);
+    }
+
     public Props setString(int key, String value) {
         if (key < 0) return this;
         byte[] text = value.getBytes(StandardCharsets.UTF_8);

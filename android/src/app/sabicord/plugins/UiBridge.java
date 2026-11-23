@@ -68,7 +68,7 @@ public final class UiBridge implements OpVisitor {
     }
 
     private final int accessibilityId, accessibilityLabel, uriProp, epochProp, indexProp;
-    private final int pressEvent, rowPressEvent;
+    private final int pressEvent, longPressEvent, rowPressEvent;
     private final Set<Integer> dropped = new HashSet<>();
     private final Diagnostics diagnostics;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -106,6 +106,7 @@ public final class UiBridge implements OpVisitor {
         epochProp = props.id("epoch");
         indexProp = props.id("index");
         pressEvent = props.id("press");
+        longPressEvent = props.id("longPress");
         rowPressEvent = props.id("rowPress");
         for (String name : DROPPED) if (props.id(name) >= 0) dropped.add(props.id(name));
     }
@@ -146,6 +147,12 @@ public final class UiBridge implements OpVisitor {
     public boolean pressSemantic(String id) {
         Integer node = semantic.get(id);
         return node != null && send(DispatchFilter.batch(new int[][] {{node, pressEvent}}, new byte[] {8, 0, 0, 0, 0}));
+    }
+
+    /** Long-presses a node by semantic id; false when it is not on screen. */
+    public boolean longPressSemantic(String id) {
+        Integer node = semantic.get(id);
+        return node != null && send(DispatchFilter.batch(new int[][] {{node, longPressEvent}}, new byte[] {8, 0, 0, 0, 0}));
     }
 
     /** Opens a server, or Favorites for {@code @favorites}, by pressing its item on the server rail. */
