@@ -65,6 +65,29 @@ public final class Files {
         }
     }
 
+    public static boolean isZip(byte[] data) {
+        return data.length > 4 && data[0] == 'P' && data[1] == 'K' && data[2] == 3 && data[3] == 4;
+    }
+
+    /** Extracts a ZIP into {@code staging}. The manifest may sit at the root or inside one top-level folder. */
+    public static File unzip(byte[] data, File staging) throws Exception {
+        long total = 0;
+        try (java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(data))) {
+            for (java.util.zip.ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
+                if (entry.isDirectory()) continue;
+                File file = ThemePackage.resolve(staging, entry.getName());
+                byte[] bytes = read(zip);
+                total += bytes.length;
+                if (total > MAX_BYTES) throw new IOException("package is larger than " + (MAX_BYTES >> 20) + " MB");
+                write(file, bytes);
+            }
+        }
+        if (new File(staging, "manifest.json").isFile()) return staging;
+        File[] children = staging.listFiles();
+        if (children != null && children.length == 1 && new File(children[0], "manifest.json").isFile()) return children[0];
+        throw new IOException("the ZIP has no manifest.json");
+    }
+
     public static void deleteTree(File file) {
         File[] children = file.listFiles();
         if (children != null) for (File child : children) deleteTree(child);

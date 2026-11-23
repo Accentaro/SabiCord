@@ -30,6 +30,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import app.sabicord.Diagnostics;
+import app.sabicord.plugins.PluginRepository;
+import app.sabicord.plugins.PluginRuntime;
 import app.sabicord.themes.Files;
 import app.sabicord.themes.ThemePackage;
 import app.sabicord.themes.Themes;
@@ -58,6 +60,8 @@ public final class ThemesPage {
     }
 
     private final Themes themes;
+    private final PluginRepository plugins;
+    private final PluginRuntime runtime;
     private final Diagnostics diagnostics;
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -72,8 +76,10 @@ public final class ThemesPage {
     /** Android 13+ back callback, registered while a Customization sub-page shows. */
     private Object backCallback;
 
-    public ThemesPage(Themes themes, Diagnostics diagnostics) {
+    public ThemesPage(Themes themes, PluginRepository plugins, PluginRuntime runtime, Diagnostics diagnostics) {
         this.themes = themes;
+        this.plugins = plugins;
+        this.runtime = runtime;
         this.diagnostics = diagnostics;
     }
 
@@ -154,8 +160,7 @@ public final class ThemesPage {
             case FONT_FAMILIES: fontFamilies(packages); break;
             case ICONS: icons(packages); break;
             case EMOJI: emoji(packages); break;
-            default: hint("Plugins are coming soon. Sabicord's plugin API is being designed; this is where you will "
-                    + "install, turn on and configure them.");
+            default: plugins();
         }
         for (String error : errors) hint("Could not read " + error);
         updateBack();
@@ -271,6 +276,78 @@ public final class ThemesPage {
             }
         }
         hint(count == 0 ? "Install an emoji pack to see it here. Tap the gear to import one." : "Emoji packs apply after a restart.");
+    }
+
+    /** Installed plugins: turn them on or off, or remove them. Changes apply after a restart. */
+    private void plugins() {
+        List<String> errors = new ArrayList<>();
+        List<PluginRepository.Plugin> installed = plugins.list(errors);
+        java.util.Set<String> running = new java.util.HashSet<>();
+        for (PluginRepository.Plugin plugin : runtime.running()) running.add(plugin.id);
+        for (PluginRepository.Plugin plugin : installed) {
+            LinearLayout card = new LinearLayout(activity);
+            card.setGravity(Gravity.CENTER_VERTICAL);
+            card.setPadding(ui.dp(16), ui.dp(14), ui.dp(12), ui.dp(14));
+            card.setBackground(ui.rounded(ui.card, 14));
+            card.setClipToOutline(true);
+            LinearLayout texts = new LinearLayout(activity);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            texts.addView(ui.text(plugin.name, 16, ui.bold, ui.strong));
+            if (!plugin.description.isEmpty()) {
+                TextView description = ui.text(plugin.description, 13, ui.regular, ui.muted);
+                description.setMaxLines(3);
+                description.setEllipsize(TextUtils.TruncateAt.END);
+                texts.addView(description);
+            }
+            String details = (plugin.version.isEmpty() ? "" : "v" + plugin.version + "  ")
+                    + (plugin.author.isEmpty() ? "" : "by " + plugin.author);
+            String kind = plugin.sabicord ? "" : "Valenced plugin: its themes and packs work, the rest needs Valenced.";
+            if (!details.isEmpty()) texts.addView(ui.text(details.trim(), 12, ui.regular, ui.muted), ui.fill(6));
+            if (!kind.isEmpty()) texts.addView(ui.text(kind, 12, ui.regular, ui.muted), ui.fill(2));
+            if (plugins.isEnabled(plugin.id) != running.contains(plugin.id)) {
+                texts.addView(ui.text("Restart to " + (plugins.isEnabled(plugin.id) ? "load" : "unload") + " it.", 12, ui.medium, ui.brand), ui.fill(4));
+            }
+            LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            textParams.rightMargin = ui.dp(8);
+            card.addView(texts, textParams);
+            android.widget.Switch toggle = new android.widget.Switch(activity);
+            toggle.setChecked(plugins.isEnabled(plugin.id));
+            toggle.setThumbTintList(new android.content.res.ColorStateList(new int[][] {{android.R.attr.state_checked}, {}},
+                    new int[] {ui.onBrand, ui.muted}));
+            toggle.setTrackTintList(new android.content.res.ColorStateList(new int[][] {{android.R.attr.state_checked}, {}},
+                    new int[] {ui.brand, ui.border | 0xff000000}));
+            toggle.setContentDescription(plugin.name + " on");
+            toggle.setOnCheckedChangeListener((view, on) -> apply(() -> plugins.setEnabled(plugin.id, on)));
+            card.addView(toggle);
+            card.setContentDescription(plugin.name);
+            card.setOnLongClickListener(v -> {
+                confirmRemovePlugin(plugin);
+                return true;
+            });
+            content.addView(card, ui.fill(content.getChildCount() <= 1 ? 4 : 10));
+        }
+        for (String error : errors) hint("Could not read " + error);
+        hint(installed.isEmpty()
+                ? "No plugins yet. Tap the gear to import a plugin ZIP (Sabicord or Valenced)."
+                : "Plugins load at launch, so turning one on or off applies after a restart. Long-press a plugin to remove it.");
+    }
+
+    private void confirmRemovePlugin(PluginRepository.Plugin plugin) {
+        LinearLayout body = new LinearLayout(activity);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.addView(ui.text("Its files and saved settings are deleted from this device.", 14, ui.regular, ui.text));
+        Dialog sheet = ui.sheet("Remove " + plugin.name + "?", body);
+        TextView remove = ui.text("Remove", 16, ui.bold, ui.onBrand);
+        remove.setGravity(Gravity.CENTER);
+        remove.setPadding(0, ui.dp(12), 0, ui.dp(12));
+        remove.setBackground(ui.rounded(ui.critical | 0xff000000, 10));
+        remove.setClipToOutline(true);
+        ui.pressable(remove, () -> {
+            sheet.dismiss();
+            apply(() -> plugins.remove(plugin.id));
+        });
+        body.addView(remove, ui.fill(16));
+        sheet.show();
     }
 
     /** Fonts, as in Valenced: a section per role (sans serif, monospace), each with Discord's and the packs for it. */
@@ -564,8 +641,8 @@ public final class ThemesPage {
                     sheet.dismiss();
                     installedSheet();
                 });
-        TextView note = ui.text("Works with Sabicord theme packages and with Vendetta, Bunny and Sabicord theme JSON. "
-                + "Valenced theme plugins are converted into packages with tools/theme-pack.mjs.", 12, ui.regular, ui.muted);
+        TextView note = ui.text("Works with plugin ZIPs (Sabicord and Valenced), theme packages, and Vendetta, Bunny and "
+                + "Sabicord theme JSON.", 12, ui.regular, ui.muted);
         note.setPadding(ui.dp(4), 0, ui.dp(4), 0);
         rows.addView(note, ui.fill(14));
         sheet.show();
@@ -597,7 +674,7 @@ public final class ThemesPage {
             String link = input.getText().toString().trim();
             if (link.isEmpty()) return;
             sheet.dismiss();
-            background(() -> themes.repository().install(Files.download(link)).name);
+            background(() -> installAny(Files.download(link)));
         });
         sheet.show();
     }
@@ -612,6 +689,11 @@ public final class ThemesPage {
             String details = (pack.version.isEmpty() ? "" : "v" + pack.version + "  ")
                     + (pack.authors.isEmpty() ? "" : "by " + TextUtils.join(", ", pack.authors));
             View row = ui.sheetRow(rows, null, pack.name, details.isEmpty() ? null : details, ui.strong, null);
+            if (pack.fromPlugin) {
+                // A plugin's packs come and go with the plugin.
+                ((LinearLayout) row).addView(ui.text("Plugin", 13, ui.medium, ui.muted));
+                continue;
+            }
             TextView remove = ui.text("Remove", 14, ui.bold, ui.critical);
             remove.setPadding(ui.dp(12), ui.dp(8), ui.dp(4), ui.dp(8));
             ui.pressable(remove, () -> {
@@ -678,7 +760,7 @@ public final class ThemesPage {
             FilePicker.open(activity, uri -> background(() -> {
                 try (InputStream in = activity.getContentResolver().openInputStream(uri)) {
                     if (in == null) throw new IOException("the file could not be opened");
-                    return themes.repository().install(Files.read(in)).name;
+                    return installAny(Files.read(in));
                 }
             }));
         } catch (Exception e) {
@@ -693,10 +775,20 @@ public final class ThemesPage {
             show("Your clipboard has no theme JSON. Copy the theme's JSON, then try again.", true);
             return;
         }
-        background(() -> themes.repository().install(clip.getBytes(StandardCharsets.UTF_8)).name);
+        background(() -> installAny(clip.getBytes(StandardCharsets.UTF_8)));
     }
 
     private interface Job { String run() throws Exception; }
+
+    /** Installs a plugin ZIP or a theme package/JSON and says what happened. */
+    private String installAny(byte[] data) throws Exception {
+        if (PluginRepository.isPlugin(data)) {
+            PluginRepository.Plugin plugin = plugins.install(data);
+            changed = true;
+            return plugin.name + " was installed. Restart to load it.";
+        }
+        return themes.repository().install(data).name + " was installed. Pick it below.";
+    }
 
     /** Runs an import off the main thread, then shows its result. */
     private void background(Job job) {
@@ -705,7 +797,7 @@ public final class ThemesPage {
             String result;
             boolean error = false;
             try {
-                result = job.run() + " was installed. Pick it below.";
+                result = job.run();
             } catch (Exception e) {
                 diagnostics.error("import", e);
                 result = "Import failed: " + e.getMessage();

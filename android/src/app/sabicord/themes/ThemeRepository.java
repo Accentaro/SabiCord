@@ -22,15 +22,19 @@ import java.util.zip.ZipInputStream;
  */
 public final class ThemeRepository {
     private final File packages;
+    /** Packages that plugins registered this launch (see PluginRuntime); they win over installed ones with their id. */
+    private volatile java.util.function.Supplier<List<ThemePackage>> pluginPackages = java.util.Collections::emptyList;
 
     public ThemeRepository(File root) { packages = new File(root, "packages"); }
 
+    public void setPluginPackages(java.util.function.Supplier<List<ThemePackage>> source) { pluginPackages = source; }
+
     public List<ThemePackage> list(List<String> errors) {
-        List<ThemePackage> list = new ArrayList<>();
+        List<ThemePackage> list = new ArrayList<>(pluginPackages.get());
         File[] directories = packages.listFiles(File::isDirectory);
         if (directories == null) return list;
         for (File directory : directories) {
-            if (directory.getName().startsWith(".")) continue;
+            if (directory.getName().startsWith(".") || fromPlugin(directory.getName()) != null) continue;
             try {
                 list.add(load(directory));
             } catch (Exception e) {
@@ -42,6 +46,8 @@ public final class ThemeRepository {
     }
 
     public ThemePackage get(String id) throws Exception {
+        ThemePackage plugin = fromPlugin(id);
+        if (plugin != null) return plugin;
         File directory = new File(packages, id);
         if (!id.matches("[a-zA-Z0-9._-]{1,100}") || !directory.isDirectory()) throw new IOException("no package " + id);
         return load(directory);
@@ -57,13 +63,7 @@ public final class ThemeRepository {
         Files.deleteTree(staging);
         if (!staging.mkdirs()) throw new IOException("cannot create " + staging);
         try {
-            File content = isZip(data) ? unzip(data, staging) : stageJson(data, staging);
-            JSONObject manifest = new JSONObject(Files.readText(new File(content, "manifest.json")));
-            if (!manifest.has("groups") && manifest.has("dist")) {
-                // Valenced plugins are JavaScript; Phoenix has no JS engine yet, so they are converted on a computer.
-                throw new IOException(manifest.optString("name", "This") + " is a Valenced plugin. Convert it into a "
-                        + "Sabicord theme package with tools/theme-pack.mjs, then import the package.");
-            }
+            File content = Files.isZip(data) ? Files.unzip(data, staging) : stageJson(data, staging);
             ThemePackage staged = load(content);
             downloadBackgrounds(staged);
             File target = new File(packages, staged.id);
@@ -75,31 +75,13 @@ public final class ThemeRepository {
         }
     }
 
+    private ThemePackage fromPlugin(String id) {
+        for (ThemePackage pack : pluginPackages.get()) if (pack.id.equals(id)) return pack;
+        return null;
+    }
+
     private static ThemePackage load(File directory) throws Exception {
         return ThemePackage.read(new JSONObject(Files.readText(new File(directory, "manifest.json"))), directory);
-    }
-
-    private static boolean isZip(byte[] data) {
-        return data.length > 4 && data[0] == 'P' && data[1] == 'K' && data[2] == 3 && data[3] == 4;
-    }
-
-    /** Extracts a package ZIP. The manifest may sit at the root or inside one top-level folder. */
-    private static File unzip(byte[] data, File staging) throws Exception {
-        long total = 0;
-        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(data))) {
-            for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
-                if (entry.isDirectory()) continue;
-                File file = ThemePackage.resolve(staging, entry.getName());
-                byte[] bytes = Files.read(zip);
-                total += bytes.length;
-                if (total > Files.MAX_BYTES) throw new IOException("package is larger than " + (Files.MAX_BYTES >> 20) + " MB");
-                Files.write(file, bytes);
-            }
-        }
-        if (new File(staging, "manifest.json").isFile()) return staging;
-        File[] children = staging.listFiles();
-        if (children != null && children.length == 1 && new File(children[0], "manifest.json").isFile()) return children[0];
-        throw new IOException("the ZIP has no manifest.json");
     }
 
     /** A package manifest is staged as-is; a single theme is wrapped into a one-theme package. */

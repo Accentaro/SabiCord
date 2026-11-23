@@ -13,6 +13,9 @@ import app.sabicord.bridge.StructureLog;
 import app.sabicord.packs.EmojiOverrides;
 import app.sabicord.packs.FontOverrides;
 import app.sabicord.packs.IconOverrides;
+import app.sabicord.plugins.MessageHook;
+import app.sabicord.plugins.PluginRepository;
+import app.sabicord.plugins.PluginRuntime;
 import app.sabicord.settings.SettingsEntry;
 import app.sabicord.settings.ThemesPage;
 import app.sabicord.theme.BaseDetector;
@@ -43,6 +46,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
     private Themes themes;
     private SettingsEntry settings;
     private HostViews views;
+    private app.sabicord.plugins.ChatBridge chat;
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam param) {
@@ -69,6 +73,15 @@ public final class Sabicord implements IXposedHookLoadPackage {
         recolour = new Recolour(props, diagnostics);
         baseDetector = new BaseDetector(props);
         themes = new Themes(new File(root, "themes"), recolour, surfaces, diagnostics);
+        // Plugins first: what their preInit registers (themes, icon, font, emoji packs) is pickable like a package.
+        PluginRepository plugins = new PluginRepository(new File(root, "plugins"));
+        PluginRuntime runtime = new PluginRuntime(plugins, diagnostics);
+        try {
+            runtime.boot();
+        } catch (Throwable error) {
+            diagnostics.error("plugins failed to boot", error);
+        }
+        themes.repository().setPluginPackages(runtime::packages);
         themes.load();
         // Packs apply from the start of a launch: Phoenix caches fonts and icons once loaded.
         java.util.Map<String, File> icons = themes.iconPack();
@@ -95,12 +108,50 @@ public final class Sabicord implements IXposedHookLoadPackage {
                 diagnostics.error("emoji pack hook", error);
             }
         }
-        ThemesPage page = new ThemesPage(themes, diagnostics);
-        settings = new SettingsEntry(props, row -> status(row, themes), page::open);
+        boolean messageHooks = false;
+        for (PluginRepository.Plugin plugin : runtime.running()) messageHooks |= plugin.sabicord;
+        if (messageHooks) {
+            try {
+                new MessageHook(runtime, diagnostics).install(param.classLoader);
+            } catch (Throwable error) {
+                diagnostics.error("message hook", error);
+            }
+        }
+        if (messageHooks) {
+            chat = new app.sabicord.plugins.ChatBridge(props, diagnostics);
+            runtime.setChat(chat);
+            app.sabicord.plugins.ChatBridge bridge = chat;
+            try {
+                XposedHelpers.findAndHookMethod("com.discord.nativeapp.bridge.WasmRuntime", param.classLoader, "nativeDispatch",
+                        long.class, byte[].class, new XC_MethodHook() {
+                            @Override
+                            protected void beforeHookedMethod(MethodHookParam call) {
+                                try {
+                                    byte[] filtered = bridge.filter((byte[]) call.args[1], runtime::gifPick);
+                                    if (filtered == null) return;
+                                    // A lone cancelled press: the guest never hears of it.
+                                    if (filtered.length == 0) call.setResult(true);
+                                    else call.args[1] = filtered;
+                                } catch (Throwable error) {
+                                    diagnostics.error("gif pick", error);
+                                }
+                            }
+                        });
+            } catch (Throwable error) {
+                diagnostics.error("gif pick hook", error);
+            }
+        }
+        runtime.start();
+        ThemesPage page = new ThemesPage(themes, plugins, runtime, diagnostics);
+        settings = new SettingsEntry(props, row -> status(row, themes, plugins), page::open);
         // Surfaces reads guest colours before the recolourer changes them.
-        visitors = new File(root, "debug-structure").exists()
-                ? new OpVisitor[] {new StructureLog(props), surfaces, recolour, settings}
-                : new OpVisitor[] {surfaces, recolour, settings};
+        java.util.List<OpVisitor> walkers = new java.util.ArrayList<>();
+        if (new File(root, "debug-structure").exists()) walkers.add(new StructureLog(props));
+        walkers.add(surfaces);
+        walkers.add(recolour);
+        walkers.add(settings);
+        if (chat != null) walkers.add(chat);
+        visitors = walkers.toArray(new OpVisitor[0]);
         diagnostics.info("started: " + props.size() + " props, theme " + themes.activeName());
 
         XposedHelpers.findAndHookMethod("com.discord.nativeapp.bridge.GuestHost", param.classLoader, "applyOps",
@@ -152,7 +203,10 @@ public final class Sabicord implements IXposedHookLoadPackage {
 
     private void afterOps(Object guestHost) {
         try {
-            if (views == null) views = new HostViews(guestHost);
+            if (views == null) {
+                views = new HostViews(guestHost);
+                if (chat != null) chat.setViews(views);
+            }
             surfaces.apply(views);
             settings.bind(views);
         } catch (Throwable error) {
@@ -161,11 +215,11 @@ public final class Sabicord implements IXposedHookLoadPackage {
     }
 
     /** A Sabicord row's value text in Settings. */
-    private static String status(SettingsEntry.Row row, Themes themes) {
-        switch (row) {
-            case CUSTOMIZATION: return themes.activeName();
-            default: return "Coming soon";
-        }
+    private static String status(SettingsEntry.Row row, Themes themes, PluginRepository plugins) {
+        if (row == SettingsEntry.Row.CUSTOMIZATION) return themes.activeName();
+        int on = 0;
+        for (PluginRepository.Plugin plugin : plugins.list(new java.util.ArrayList<>())) if (plugins.isEnabled(plugin.id)) on++;
+        return on == 0 ? "None" : on + " on";
     }
 
     /** Identifies the app build, so the prop table's location is searched again after an update. */

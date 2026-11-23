@@ -62,9 +62,11 @@ public final class ThemePackage {
     public final List<String> authors;
     public final Map<String, Group> groups;
     public final File directory;
+    /** Registered by an installed plugin this launch, not installed as a package. */
+    public final boolean fromPlugin;
 
     private ThemePackage(String id, String name, String description, String version, List<String> authors,
-                         Map<String, Group> groups, File directory) {
+                         Map<String, Group> groups, File directory, boolean fromPlugin) {
         this.id = id;
         this.name = name;
         this.description = description;
@@ -72,6 +74,7 @@ public final class ThemePackage {
         this.authors = authors;
         this.groups = Collections.unmodifiableMap(groups);
         this.directory = directory;
+        this.fromPlugin = fromPlugin;
     }
 
     public static ThemePackage read(JSONObject manifest, File directory) throws JSONException {
@@ -89,7 +92,8 @@ public final class ThemePackage {
                     packs(group.optJSONObject("fontPacks")), packs(group.optJSONObject("emojiPacks"))));
         }
         return new ThemePackage(id, manifest.optString("name", id), manifest.optString("description", ""),
-                manifest.optString("version", ""), ThemeDefinition.authors(manifest.opt("authors")), groups, directory);
+                manifest.optString("version", ""), ThemeDefinition.authors(manifest.opt("authors")), groups, directory,
+                manifest.optJSONObject("source") != null && "plugin".equals(manifest.optJSONObject("source").optString("kind")));
     }
 
     /** Loads a colour theme of this package, with a relative background path made absolute. */
