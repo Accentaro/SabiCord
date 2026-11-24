@@ -20,6 +20,17 @@ export interface Message {
 	cancel: boolean
 }
 
+export interface CurrentUser {
+	id: string
+	username: string
+	global_name?: string | null
+	avatar?: string | null
+	discriminator?: string
+	bot?: boolean
+}
+
+export type NavigationTarget = 'settings' | '@favorites' | `users/${string}` | `guilds/${string}` | `channels/${string}`
+
 export interface PreInitApi {
 	themes: ThemesApi
 	plugin: PluginInfo
@@ -170,7 +181,12 @@ export interface Host {
 	defer(fn: () => void): void
 	messages: { onBeforeSend(handler: (message: Message) => void): () => void }
 	chat: { insertText(text: string): boolean }
-	navigation: { openGuild(guild: string): boolean; openSettings(): boolean }
+	gateway: { on(event: string, handler: (data: unknown) => void): () => void }
+	user: { current(): Readonly<CurrentUser> | null }
+	navigation: { open(target: NavigationTarget): boolean }
+	commands: { register(name: string, handler: (argumentsText: string) => void): () => void }
+	toast(message: string): void
+	clipboard: { readText(): string | null; writeText(text: string): void }
 	ui: {
 		find(selector: UiSelector): UiNode[]
 		patch(selector: UiSelector, props: UiProps, options?: UiPatchOptions): () => void

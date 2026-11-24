@@ -10,7 +10,12 @@ export type * from './props'
 export const messages = host.messages
 /** The chat box. */
 export const chat = host.chat
+export const gateway = host.gateway
+export const user = host.user
 export const navigation = host.navigation
+export const commands = host.commands
+export const toast = host.toast
+export const clipboard = host.clipboard
 /** Buttons next to Discord's, and the colour and image pickers. */
 export const ui = host.ui
 export const net = host.net

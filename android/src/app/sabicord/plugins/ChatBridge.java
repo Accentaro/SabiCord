@@ -7,15 +7,12 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.List;
 import java.util.regex.Pattern;
 
 import app.sabicord.Diagnostics;
-import app.sabicord.bridge.Batch;
 import app.sabicord.bridge.HostViews;
-import app.sabicord.bridge.OpVisitor;
-import app.sabicord.bridge.OpWalker;
+import app.sabicord.bridge.NodeTree;
 import app.sabicord.bridge.PropTable;
 
 /**
@@ -31,26 +28,18 @@ import app.sabicord.bridge.PropTable;
  * 01 01, i32 node, u16 event, payload}) or a batch ({@code 04}, 16-byte header whose u32 at 12 is the header data
  * length, then {u32 length, frame} entries). A cancelled pick drops that one press frame, so no message is created.
  */
-public final class ChatBridge implements OpVisitor {
+public final class ChatBridge {
     private static final Pattern GIF_CDN = Pattern.compile("^https://(static\\.klipy\\.com|media[0-9]*\\.tenor\\.com|media[0-9]*\\.giphy\\.com)/.+");
 
-    private final int accessibilityId, uriProp, onProp, pressEvent;
+    private final int uriProp, onProp, pressEvent;
+    private final NodeTree tree;
     private final Diagnostics diagnostics;
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile HostViews views;
 
-    // Guest thread.
-    private final Map<Integer, String> types = new HashMap<>();
-    private final Map<Integer, Boolean> tappable = new HashMap<>();
-    private final Map<Integer, String> imageUris = new HashMap<>();
-    private int current = -1;
-    /** GIF cell node to its GIF's URL. Read on the host's event thread (wasm-guest) when a tap arrives. */
-    private final Map<Integer, String> gifCells = new java.util.concurrent.ConcurrentHashMap<>();
-    private volatile int composer = -1;
-
-    public ChatBridge(PropTable props, Diagnostics diagnostics) {
+    public ChatBridge(NodeTree tree, PropTable props, Diagnostics diagnostics) {
+        this.tree = tree;
         this.diagnostics = diagnostics;
-        accessibilityId = props.id("accessibilityId");
         uriProp = props.id("uri");
         onProp = props.id("on");
         pressEvent = props.id("press");
@@ -58,43 +47,13 @@ public final class ChatBridge implements OpVisitor {
 
     public void setViews(HostViews views) { this.views = views; }
 
-    // ---- op stream ------------------------------------------------------------------------------------------------
-
-    @Override
-    public void create(int id, String type, int propsStart) {
-        current = id;
-        types.put(id, type);
-    }
-
-    @Override
-    public void update(int id) { current = -1; }
-
-    @Override
-    public void value(Batch batch, int node, int prop, int tag, int at, boolean topLevel) {
-        if (!topLevel || node != current) return;
-        if (prop == onProp) tappable.put(node, true);
-        else if (prop == uriProp && tag == 6) imageUris.put(node, OpWalker.readString(batch.bytes(), at));
-        else if (prop == accessibilityId && tag == 6 && "composer".equals(OpWalker.readString(batch.bytes(), at))
-                && "input".equals(types.get(node))) composer = node;
-    }
-
-    @Override
-    public void children(int parent, int[] ids) {
-        if (ids.length == 1 && "stack".equals(types.get(parent)) && tappable.containsKey(parent) && "image".equals(types.get(ids[0]))) {
-            String uri = imageUris.get(ids[0]);
-            if (uri != null && GIF_CDN.matcher(uri).matches()) gifCells.put(parent, uri);
+    NodeTree.Node composer() {
+        List<NodeTree.Node> matches = tree.find("composer");
+        for (int i = matches.size() - 1; i >= 0; i--) {
+            NodeTree.Node node = matches.get(i);
+            if ("input".equals(node.type)) return node;
         }
-    }
-
-    @Override
-    public void deleted(int[] ids) {
-        for (int id : ids) {
-            gifCells.remove(id);
-            types.remove(id);
-            tappable.remove(id);
-            imageUris.remove(id);
-            if (id == composer) composer = -1;
-        }
+        return null;
     }
 
     // ---- taps -----------------------------------------------------------------------------------------------------
@@ -109,11 +68,21 @@ public final class ChatBridge implements OpVisitor {
      * the thread that delivers the tap (the host's wasm-guest thread).
      */
     public byte[] filter(byte[] frame, GifPick pick) {
-        if (gifCells.isEmpty()) return null;
         return DispatchFilter.filter(frame, (node, event) -> {
-            String url = event == pressEvent ? gifCells.get(node) : null;
+            String url = event == pressEvent ? gif(node) : null;
             return url != null && pick.cancel(url);
         });
+    }
+
+    private String gif(int id) {
+        synchronized (tree) {
+            NodeTree.Node cell = tree.get(id);
+            if (cell == null || !"stack".equals(cell.type) || cell.children.length != 1 || !cell.props.containsKey(onProp)) return null;
+            NodeTree.Node image = tree.get(cell.children[0]);
+            if (image == null || !"image".equals(image.type)) return null;
+            String uri = image.string(uriProp);
+            return uri != null && GIF_CDN.matcher(uri).matches() ? uri : null;
+        }
     }
 
     // ---- chat box -------------------------------------------------------------------------------------------------
@@ -124,7 +93,11 @@ public final class ChatBridge implements OpVisitor {
      */
     public boolean insertText(String text) {
         HostViews hostViews = views;
-        int node = composer;
+        int node;
+        synchronized (tree) {
+            NodeTree.Node target = composer();
+            node = target == null ? -1 : target.id;
+        }
         if (hostViews == null || node == -1) return false;
         main.post(() -> {
             try {
@@ -142,6 +115,14 @@ public final class ChatBridge implements OpVisitor {
             }
         });
         return true;
+    }
+
+    void clearIf(int node, String expected) {
+        HostViews hostViews = views;
+        if (hostViews != null) main.post(() -> {
+            EditText input = findEditText(hostViews.get(node));
+            if (input != null && expected.contentEquals(input.getText())) input.getText().clear();
+        });
     }
 
     private static EditText findEditText(View view) {

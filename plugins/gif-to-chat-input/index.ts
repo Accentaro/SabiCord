@@ -1,4 +1,5 @@
-import { chat, definePluginSettings, messages, plugin } from '@sabicord/api'
+import { definePluginSettings, plugin } from '@sabicord/api'
+import { chat, messages } from '@sabicord/discord'
 
 // Port of Benjii's Valenced plugin. Valenced patches sendMessage and catches `location: 'gif_reply'`; on Sabicord the
 // same message reaches messages.onBeforeSend when a GIF is picked, before Discord sends it.

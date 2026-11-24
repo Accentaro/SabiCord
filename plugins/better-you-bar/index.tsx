@@ -1,4 +1,5 @@
-import { definePluginSettings, navigation, plugin } from '@sabicord/api'
+import { definePluginSettings, plugin } from '@sabicord/api'
+import { navigation } from '@sabicord/discord'
 import { IconButton } from '@sabicord/ui/components'
 import { YouBar } from '@sabicord/ui/surfaces'
 
@@ -17,14 +18,14 @@ export default plugin({
 			if (settings.showFavorites)
 				buttons.push(YouBar.add(
 					<IconButton icon="StarIcon" label="Favorites" onPress={() => {
-						if (!navigation.openGuild('@favorites')) info.reportError('Favorites is not on the server list.')
+						if (!navigation.open('@favorites')) info.reportError('Favorites is not on the server list.')
 					}} />,
 					{ after: 'notifications' },
 				))
 			if (settings.showSettings)
 				buttons.push(YouBar.add(
 					<IconButton icon="SettingsIcon" label="Settings" onPress={() => {
-						if (!navigation.openSettings()) info.reportError('Settings could not be opened.')
+						if (!navigation.open('settings')) info.reportError('Settings could not be opened.')
 					}} />,
 					{ after: 'notifications' },
 				))

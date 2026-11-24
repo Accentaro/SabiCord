@@ -151,7 +151,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
             decorate = new Decorate(tree, props, diagnostics);
             runtime.setUi(tree, props, rules, events, decorate);
             if (devBridge) new DevBridge(root, tree, props, rules, events, runtime, diagnostics).start();
-            chat = new app.sabicord.plugins.ChatBridge(props, diagnostics);
+            chat = new app.sabicord.plugins.ChatBridge(tree, props, diagnostics);
             runtime.setChat(chat);
             app.sabicord.plugins.ChatBridge bridge = chat;
             try {
@@ -162,10 +162,13 @@ public final class Sabicord implements IXposedHookLoadPackage {
                                 events.sawDispatch((Long) call.args[0], (java.lang.reflect.Method) call.method);
                                 try {
                                     byte[] frame = (byte[]) call.args[1];
+                                    runtime.inspectGateway(frame);
                                     // Events on owned views and canceled GIF picks are consumed here.
+                                    byte[] commands = frame.length == 0 ? null : runtime.filterCommands(frame);
+                                    if (commands != null) frame = commands;
                                     byte[] ours = frame.length == 0 ? null : events.filter(frame);
                                     if (ours != null) frame = ours;
-                                    byte[] gifs = frame.length == 0 || bridge == null ? null : bridge.filter(frame, runtime::gifPick);
+                                    byte[] gifs = frame.length == 0 || !runtime.hasMessageHooks() ? null : bridge.filter(frame, runtime::gifPick);
                                     if (gifs != null) frame = gifs;
                                     if (frame.length == 0) call.setResult(true);
                                     else if (frame != call.args[1]) call.args[1] = frame;
@@ -192,7 +195,6 @@ public final class Sabicord implements IXposedHookLoadPackage {
         walkers.add(avatars);
         walkers.add(recolour);
         walkers.add(settings);
-        if (chat != null) walkers.add(chat);
         if (tree != null) {
             walkers.add(tree);
             walkers.add(rules);

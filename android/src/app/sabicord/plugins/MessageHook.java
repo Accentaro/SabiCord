@@ -42,7 +42,7 @@ public final class MessageHook {
                     byte[] rewritten = rewrite((byte[]) call.args[0]);
                     if (rewritten != null) call.args[0] = rewritten;
                 } catch (Throwable error) {
-                    diagnostics.error("message hook", error);
+                    diagnostics.error("message hook", new IllegalStateException(error.getClass().getSimpleName()));
                 }
             }
         });

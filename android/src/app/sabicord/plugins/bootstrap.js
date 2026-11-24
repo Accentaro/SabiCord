@@ -117,11 +117,22 @@
 				/** Types text into the chat box at the cursor; false when no chat box is open. */
 				insertText: text => call('chat.insertText', { text: String(text) }) === true,
 			},
+			gateway: {
+				on: (event, handler) => registration('gateway.on', bind => ({ event, callback: bind(handler) }), 'gateway.off'),
+			},
+			user: { current: () => call('user.current') },
+			commands: {
+				register: (name, handler) => registration('commands.register', bind => ({ name, callback: bind(handler) }), 'commands.remove'),
+			},
+			toast: text => call('toast', { text: String(text) }),
+			clipboard: {
+				readText: () => call('clipboard.readText'),
+				writeText: text => call('clipboard.writeText', { text: String(text) }),
+			},
 			navigation: {
-				/** Opens a server by id, or Favorites with '@favorites' (Valenced's transitionToGuild). */
-				openGuild: guild => call('navigation.openGuild', { guild: String(guild) }) === true,
-				/** Opens Discord's Settings. */
-				openSettings: () => call('navigation.openSettings', {}) === true,
+				open: target => call('navigation.open', { target }) === true,
+				openGuild: guild => call('navigation.open', { target: guild === '@favorites' ? guild : 'guilds/' + guild }) === true,
+				openSettings: () => call('navigation.open', { target: 'settings' }) === true,
 			},
 			ui: {
 				find: selector => call('ui.find', { plugin: id, selector }),

@@ -32,6 +32,21 @@ surface provides `add`, `patch`, `hide`, `decorate`, `on` and named `slots`. Pas
 
 The surface sample in `samples/surfaces` adds an icon to the Guild bar and adjusts the You bar's opacity.
 
+## Discord APIs
+
+Import these functions from `@sabicord/discord`:
+
+| API | Purpose |
+| --- | --- |
+| `gateway.on(event, handler)` | Observe an incoming Discord gateway dispatch with its JSON data. |
+| `user.current()` | Read the signed-in user's display fields after READY. |
+| `navigation.open(target)` | Open `settings`, `users/<id>`, `guilds/<id>`, `channels/<guild>/<channel>` or `@favorites`. |
+| `commands.register(name, handler)` | Handle a local `/name arguments` at the composer's Send button. The handler receives the argument text. |
+| `messages.onBeforeSend(handler)` | Edit outbound message text or cancel a GIF pick before Discord handles it. |
+| `chat.insertText(text)` | Insert at the composer cursor. |
+| `toast(text)` | Show a short notification. |
+| `clipboard.readText()` and `clipboard.writeText(text)` | Read or write foreground clipboard text. |
+
 ## Plugin settings
 
 Declare fields once with `definePluginSettings`. The declaration supplies saved defaults, typed values and a

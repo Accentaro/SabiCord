@@ -1,10 +1,13 @@
 package app.sabicord.plugins;
 
 import android.content.Context;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.widget.Toast;
 
 import app.sabicord.Diagnostics;
 
@@ -17,10 +20,14 @@ public final class DeepLink {
 
     private DeepLink() {}
 
+    private static Context context() throws ReflectiveOperationException {
+        return (Context) Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null);
+    }
+
     /** Opens {@code discord://app/<path>} in Phoenix; false when the app context is not available. */
     public static boolean open(String path, Diagnostics diagnostics) {
         try {
-            Context app = (Context) Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null);
+            Context app = context();
             if (app == null) return false;
             Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("discord://app/" + path))
                     .setPackage(app.getPackageName())
@@ -29,13 +36,32 @@ public final class DeepLink {
                 try {
                     app.startActivity(intent);
                 } catch (Throwable error) {
-                    diagnostics.error("open " + path, error);
+                    diagnostics.error("open deep link", error);
                 }
             });
             return true;
         } catch (Throwable error) {
-            diagnostics.error("open " + path, error);
+            diagnostics.error("open deep link", error);
             return false;
         }
+    }
+
+    static void toast(String text) throws ReflectiveOperationException {
+        Context app = context();
+        if (app != null) MAIN.post(() -> Toast.makeText(app, text, Toast.LENGTH_SHORT).show());
+    }
+
+    static String clipboard() throws ReflectiveOperationException {
+        Context app = context();
+        ClipboardManager manager = app == null ? null : app.getSystemService(ClipboardManager.class);
+        ClipData clip = manager == null ? null : manager.getPrimaryClip();
+        if (clip == null || clip.getItemCount() == 0 || clip.getItemAt(0).getText() == null) return null;
+        return clip.getItemAt(0).getText().toString();
+    }
+
+    static void clipboard(String text) throws ReflectiveOperationException {
+        Context app = context();
+        ClipboardManager manager = app == null ? null : app.getSystemService(ClipboardManager.class);
+        if (manager != null) manager.setPrimaryClip(ClipData.newPlainText("Sabicord", text));
     }
 }

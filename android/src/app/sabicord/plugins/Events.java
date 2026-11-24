@@ -141,8 +141,6 @@ public final class Events {
         return intercept;
     }
 
-    private boolean pressSemantic(String selector) { return emit(new TreeSelector(selector), "press"); }
-
     public boolean emit(TreeSelector selector, String name) {
         int event = props.id(name);
         if (event != press && event != longPress) throw new IllegalArgumentException("expected a press event");
@@ -153,8 +151,7 @@ public final class Events {
         }
     }
 
-    public boolean openGuild(String guild) {
-        if (!"@favorites".equals(guild)) return pressSemantic("navigation.server:" + guild);
+    public boolean openFavorites() {
         synchronized (tree) {
             for (NodeTree.Node node : tree.nodes()) {
                 if (!"res://ic_mana_star".equals(node.string(uriKey))) continue;
@@ -172,8 +169,6 @@ public final class Events {
             return false;
         }
     }
-
-    public boolean openSettings() { return DeepLink.open("settings", diagnostics); }
 
     private boolean pressRow(NodeTree.Node list, int index) {
         byte[] payload = new byte[19];

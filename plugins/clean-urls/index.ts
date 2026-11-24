@@ -1,4 +1,5 @@
-import { definePluginSettings, defer, log, messages, net, plugin, storage } from '@sabicord/api'
+import { definePluginSettings, defer, log, net, plugin, storage } from '@sabicord/api'
+import { messages } from '@sabicord/discord'
 import { BuiltIn, cleanMessage, compile, type RuleSet } from './rules'
 
 /** ClearURLs' official, regularly updated rule list (LGPL-3.0 data, downloaded, not bundled). */

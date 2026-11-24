@@ -34,6 +34,7 @@ const API_MODULES = {
 	'@sabicord/ui/components': join(uiSource, 'components.ts'),
 	'@sabicord/ui/motion': join(uiSource, 'motion.ts'),
 	'@sabicord/ui/surfaces': join(uiSource, 'surfaces.ts'),
+	'@sabicord/discord': join(here, '..', 'api', 'sabicord-discord', 'src', 'index.ts'),
 }
 async function build() {
 	const began = performance.now()

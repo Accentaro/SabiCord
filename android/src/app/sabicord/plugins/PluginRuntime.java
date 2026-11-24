@@ -43,8 +43,10 @@ public final class PluginRuntime {
     private final List<ThemePackage> packages = new CopyOnWriteArrayList<>();
     private final List<PluginRepository.Plugin> running = new CopyOnWriteArrayList<>();
     private final Map<String, Set<String>> missingSelectors = new ConcurrentHashMap<>();
+    private final Gateway gateway = new Gateway((id, json) -> callback(id, json, null));
     private JsEngine engine;
     private volatile ChatBridge chat;
+    private volatile Commands commands;
     private NodeTree tree;
     private PropTable props;
     private Rules rules;
@@ -66,7 +68,17 @@ public final class PluginRuntime {
 
     public boolean hasMessageHooks() { return messageHooks > 0; }
 
-    public void setChat(ChatBridge chat) { this.chat = chat; }
+    public void setChat(ChatBridge chat) {
+        this.chat = chat;
+        commands = new Commands(tree, props, chat, (id, json) -> callback(id, json, null));
+    }
+
+    public void inspectGateway(byte[] frame) { gateway.inspect(frame); }
+
+    public byte[] filterCommands(byte[] frame) {
+        Commands available = commands;
+        return available == null ? null : available.filter(frame);
+    }
 
     public void setPickers(Pickers pickers) { this.pickers = pickers; }
 
@@ -336,6 +348,28 @@ public final class PluginRuntime {
                 ChatBridge bridge = chat;
                 return bridge != null && bridge.insertText(args.getString("text")) ? "true" : "false";
             }
+            case "gateway.on":
+                return Integer.toString(gateway.add(plugin.id, args.getString("event"), args.getInt("callback")));
+            case "gateway.off":
+                gateway.remove(plugin.id, args.getInt("id"));
+                return null;
+            case "user.current":
+                return gateway.user();
+            case "commands.register":
+                return Integer.toString(commands.register(plugin.id, args.getString("name"), args.getInt("callback")));
+            case "commands.remove":
+                commands.remove(plugin.id, args.getInt("id"));
+                return null;
+            case "toast":
+                DeepLink.toast(args.getString("text"));
+                return null;
+            case "clipboard.readText": {
+                String text = DeepLink.clipboard();
+                return text == null ? "null" : JSONObject.quote(text);
+            }
+            case "clipboard.writeText":
+                DeepLink.clipboard(args.getString("text"));
+                return null;
             case "ui.find": {
                 JSONArray matches = new JSONArray();
                 synchronized (tree) {
@@ -393,11 +427,14 @@ public final class PluginRuntime {
                 if (image.getPath().startsWith(repository.dataDirectory(plugin.id).getCanonicalPath() + File.separator)) image.delete();
                 return null;
             }
-            case "navigation.openGuild": {
-                return events != null && events.openGuild(args.getString("guild")) ? "true" : "false";
-            }
-            case "navigation.openSettings": {
-                return events != null && events.openSettings() ? "true" : "false";
+            case "navigation.open": {
+                String path = args.getString("target");
+                if ("@favorites".equals(path)) return Boolean.toString(events != null && events.openFavorites());
+                if (path.matches("guilds/[0-9]+")) path = "channels/" + path.substring("guilds/".length());
+                if (!path.equals("settings") && !path.matches("users/[0-9]+|channels/([0-9]+|@me)(/[0-9]+)?")) {
+                    throw new IllegalArgumentException("unknown navigation target");
+                }
+                return Boolean.toString(DeepLink.open(path, diagnostics));
             }
             case "log":
                 diagnostics.info("[" + plugin.id + "] " + args.optString("message"));

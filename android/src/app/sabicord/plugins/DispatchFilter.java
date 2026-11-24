@@ -23,25 +23,29 @@ public final class DispatchFilter {
         if (frame.length < 16) return null;
         int start = 16 + OpWalker.readI32(frame, 12);
         if (start < 16 || start > frame.length) return null;
-        ByteArrayOutputStream out = new ByteArrayOutputStream(frame.length);
-        out.write(frame, 0, start);
-        boolean any = false, kept = false;
-        for (int at = start; at + 4 <= frame.length; ) {
+        ByteArrayOutputStream out = null;
+        boolean kept = false;
+        for (int at = start; at < frame.length; ) {
+            if (frame.length - at < 4) return null;
             int length = OpWalker.readI32(frame, at);
-            if (length < 0 || at + 4 + length > frame.length) return null;
-            if (dropped(frame, at + 4, length, drop)) any = true;
-            else {
-                out.write(frame, at, 4 + length);
+            if (length < 0 || length > frame.length - at - 4) return null;
+            if (dropped(frame, at + 4, length, drop)) {
+                if (out == null) {
+                    out = new ByteArrayOutputStream(frame.length);
+                    out.write(frame, 0, at);
+                }
+            } else {
+                if (out != null) out.write(frame, at, 4 + length);
                 kept = true;
             }
             at += 4 + length;
         }
-        if (!any) return null;
+        if (out == null) return null;
         return kept ? out.toByteArray() : new byte[0];
     }
 
     private static boolean dropped(byte[] frame, int at, int length, Drop drop) {
-        if (length < 12 || frame[at + 4] != 1 || frame[at + 5] != 1) return false;
+        if (length < 12 || OpWalker.readI32(frame, at) != 0 || frame[at + 4] != 1 || frame[at + 5] != 1) return false;
         int node = OpWalker.readI32(frame, at + 6);
         int event = (frame[at + 10] & 0xff) | (frame[at + 11] & 0xff) << 8;
         return drop.test(node, event);
