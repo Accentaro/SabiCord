@@ -141,9 +141,12 @@ final class PluginPickers implements Pickers {
             matrix.postScale(scale, scale);
             Bitmap result = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
             directory.mkdirs();
-            File out = new File(directory, "image-" + System.currentTimeMillis() + ".jpg");
+            // A JPEG cannot hold transparency, and saving one flattens translucent pixels into dull colours. Images
+            // with an alpha channel stay PNGs, so what is see-through shows what is behind it.
+            boolean transparent = result.hasAlpha();
+            File out = new File(directory, "image-" + System.currentTimeMillis() + (transparent ? ".png" : ".jpg"));
             try (FileOutputStream stream = new FileOutputStream(out)) {
-                result.compress(Bitmap.CompressFormat.JPEG, 90, stream);
+                result.compress(transparent ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, 90, stream);
             }
             onPick.accept(out.getPath());
             redraw.run();
