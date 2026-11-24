@@ -53,7 +53,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam param) {
-        if (!param.packageName.equals(param.processName)) return;
+        if (!param.packageName.equals(param.processName) || Perf.off()) return;
         File root = new File(new File(param.appInfo.dataDir, "files"), "sabicord");
         if (!root.isDirectory() && !root.mkdirs()) return;
         diagnostics = new Diagnostics(new File(root, "diagnostics.txt"));
@@ -72,23 +72,27 @@ public final class Sabicord implements IXposedHookLoadPackage {
             return;
         }
         diagnostics.setProps(props);
+        Perf.lap(diagnostics, "prop table");
         surfaces = new Surfaces(props);
         recolour = new Recolour(props, diagnostics);
         baseDetector = new BaseDetector(props);
         themes = new Themes(new File(root, "themes"), recolour, surfaces, diagnostics);
         // Plugins first: what their preInit registers (themes, icon, font, emoji packs) is pickable like a package.
         PluginRepository plugins = new PluginRepository(new File(root, "plugins"));
+        Perf.lap(diagnostics, "stores");
         PluginRuntime runtime = new PluginRuntime(plugins, diagnostics);
         try {
-            runtime.boot();
+            if (!Perf.skip("plugins")) runtime.boot();
         } catch (Throwable error) {
             diagnostics.error("plugins failed to boot", error);
         }
+        Perf.lap(diagnostics, "plugin boot");
         themes.repository().setPluginPackages(runtime::packages);
-        themes.load();
+        if (!Perf.skip("theme")) themes.load();
+        Perf.lap(diagnostics, "theme load");
         // Packs apply from the start of a launch: Phoenix caches fonts and icons once loaded.
         java.util.Map<String, File> icons = themes.iconPack();
-        if (icons != null && !icons.isEmpty()) {
+        if (icons != null && !icons.isEmpty() && !Perf.skip("icons")) {
             try {
                 new IconOverrides(icons, param.packageName, diagnostics).install();
             } catch (Throwable error) {
@@ -96,15 +100,16 @@ public final class Sabicord implements IXposedHookLoadPackage {
             }
         }
         java.util.Map<String, java.util.List<app.sabicord.themes.ThemePackage.FontVariant>> fonts = themes.fontPack();
-        if (fonts != null && !fonts.isEmpty()) {
+        if (fonts != null && !fonts.isEmpty() && !Perf.skip("fonts")) {
             try {
                 new FontOverrides(fonts, diagnostics).install();
             } catch (Throwable error) {
                 diagnostics.error("font pack hook", error);
             }
         }
+        Perf.lap(diagnostics, "icon and font packs");
         app.sabicord.themes.ThemePackage.EmojiPack emoji = themes.emojiPack();
-        if (emoji != null) {
+        if (emoji != null && !Perf.skip("emoji")) {
             try {
                 new EmojiOverrides(emoji, new File(root, "cache/emoji/" + themes.emojiKey()), diagnostics).install();
             } catch (Throwable error) {
@@ -112,7 +117,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
             }
         }
         // Dev Tools show for staff accounts only: the signed-in user's flags get the staff bit on their way to Phoenix.
-        try {
+        if (!Perf.skip("staff")) try {
             XposedHelpers.findAndHookMethod("com.discord.nativeapp.bridge.WasmRuntime", param.classLoader, "nativeDispatch",
                     long.class, byte[].class, new XC_MethodHook() {
                         @Override
@@ -168,7 +173,9 @@ public final class Sabicord implements IXposedHookLoadPackage {
                 diagnostics.error("gif pick hook", error);
             }
         }
+        Perf.lap(diagnostics, "emoji and hooks");
         runtime.start();
+        Perf.lap(diagnostics, "plugin start");
         app.sabicord.plugins.Avatars avatars = new app.sabicord.plugins.Avatars(props, new File(root, "cache/avatars.json"), diagnostics);
         for (PluginRepository.Plugin plugin : plugins.list(new java.util.ArrayList<>())) avatars.want(plugin.people);
         ThemesPage page = new ThemesPage(themes, plugins, runtime, avatars, diagnostics);
@@ -184,9 +191,10 @@ public final class Sabicord implements IXposedHookLoadPackage {
         if (ui != null) walkers.add(ui);
         if (chatbox != null) walkers.add(chatbox);
         visitors = walkers.toArray(new OpVisitor[0]);
+        Perf.lap(diagnostics, "rest of start");
         diagnostics.info("started: " + props.size() + " props, theme " + themes.activeName());
 
-        XposedHelpers.findAndHookMethod("com.discord.nativeapp.bridge.GuestHost", param.classLoader, "applyOps",
+        if (!Perf.skip("ops")) XposedHelpers.findAndHookMethod("com.discord.nativeapp.bridge.GuestHost", param.classLoader, "applyOps",
                 byte[].class, int.class, new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam call) {
@@ -200,7 +208,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
                 });
 
         // Chat rows: the (View, rows json, ...) overload is the framework-visible one, with no app-specific types.
-        XposedHelpers.findAndHookMethod("com.discord.chat.presentation.root.ChatViewManager", param.classLoader,
+        if (!Perf.skip("chat")) XposedHelpers.findAndHookMethod("com.discord.chat.presentation.root.ChatViewManager", param.classLoader,
                 "updateRows", View.class, String.class, boolean.class, String.class, int.class, boolean.class,
                 boolean.class, boolean.class, new XC_MethodHook() {
                     @Override
@@ -215,6 +223,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
     }
 
     private void beforeOps(XC_MethodHook.MethodHookParam call) {
+        long began = Perf.enabled() ? System.nanoTime() : 0;
         try {
             Batch batch = new Batch((byte[]) call.args[0], (Integer) call.args[1]);
             // First pass: which base painted this batch, so the whole batch is themed for it.
@@ -231,6 +240,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
         } catch (Throwable error) {
             diagnostics.error("applyOps", error);
         }
+        if (began != 0) Perf.batch(diagnostics, began, (Integer) call.args[1]);
     }
 
     private void afterOps(Object guestHost) {
