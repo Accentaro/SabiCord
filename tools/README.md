@@ -3,7 +3,9 @@
 | Script | What |
 |---|---|
 | `build.sh emulator\|device [apk]` | Compiles `android/`, embeds it into the Phoenix APK with LSPatch, signs with the dev key. Output in `build/android/`. |
-| `theme-pack.mjs <plugin> <tokens.json> <out.zip> [--phoenix f]` | Turns a Valenced theme plugin into a Sabicord theme package. |
+| `theme-pack.mjs <plugin> [out.zip] [--phoenix f] [--tokens f]` | Turns a Sabicord or Valenced theme, icon or font plugin into a package. |
+| `build-native.sh` | Builds `libsabicord_js.so` (QuickJS-ng and the JNI bridge in `android/native/`) for arm64 with the NDK. `build.sh` runs it when the library is missing. |
+| `build-plugin.mjs <plugin> [out.zip] [--watch] [--install]` | Bundles a plugin into a ZIP with its manifest, script, assets and licenses. |
 | `gen-stock-colors.mjs <tokens.json>` | Regenerates `android/.../theme/StockColors.java` from Valenced-Theme-Keys. |
 | `gen-props.mjs` | Generates the public Phoenix property types from the running app's names and observed wire tags. |
 | `capture-surfaces.mjs --build=357200` | Captures the surface catalog and generates the public TypeScript selectors. |

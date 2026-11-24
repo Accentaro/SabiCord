@@ -1,4 +1,4 @@
-# Sabicord 2.0 author guide
+# Sabicord author guide
 
 Sabicord plugins are TypeScript bundles for Discord Phoenix on Android. Use `@sabicord/api` for plugin setup
 and settings, `@sabicord/ui` for UI, and `@sabicord/discord` for client actions and events. The surface catalog
@@ -141,6 +141,18 @@ accept hex colors, integer colors and names from the active base's palette.
 Opt `serverlist`, `chat` or `settings` into shared artwork with `background.areas`. Use `background.surfaces`
 to add or exclude named surfaces. A theme authored with `@sabicord/themes-api` can use the same declarations.
 Build it into a static package with `node tools/theme-pack.mjs my-theme`.
+
+### Port a Valenced theme plugin
+
+For a native Sabicord port, switch the type imports to `@sabicord/themes-api` and use the
+`sabicord.api.themes` dependency in the manifest. The API carries over theme groups, font families
+and variants, icon asset names, and emoji packs. Sabicord can also run `preInit` from existing
+Valenced-format ZIPs for themes and packs.
+
+Set `"@sabicord/themes-api": "file:../sabicord/api/themes-api"` in your project's development dependencies
+to resolve the types locally. Run `npm ci --prefix tools` from the Sabicord root before building a package.
+The theme packer writes to `build/themes/<plugin id>.zip`. Import the result from the gear menu in
+Settings > Sabicord > Customization > Colors. [Theme format and surface styles](../docs/themes.md)
 
 ## Inspect the running build
 

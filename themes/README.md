@@ -9,6 +9,5 @@ builds them into Sabicord packages. A folder here holds what Phoenix needs on to
   each base and adds a color layer to the chat input.
 
 ```sh
-node tools/theme-pack.mjs ../Valenced-Plugins/themes/nocturne build/themes/nocturne.zip \
-	--tokens ../Valenced-Theme-Keys/data/tokens.json --phoenix themes/nocturne/phoenix.json
+node tools/theme-pack.mjs ../Valenced-Plugins/themes/nocturne --phoenix themes/nocturne/phoenix.json
 ```

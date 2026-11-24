@@ -83,7 +83,7 @@ update fails, and schedules rule reconciliation while the guest is idle.
 | 1 | `android/` module: typed codec, prop table by content, fail-open hooks (done); Reseam target | Round trip on emulator (done) + S10 |
 | 2 | Theme packages: on-device compile, JSON import, Valenced plugin packer, base detection (done); icon + font packs, Light artwork | Nocturne + 2 more themes, all bases |
 | 3 | Settings: "Sabicord" section with Themes/Fonts/Icons/Plugins pages (done) | Opens, navigates, Back works (emulator done) |
-| 4 | API 2.0, typed settings, surface rules, Discord adapters and hot reload | First-party plugin ports and samples on build 357200 |
+| 4 | Plugin API, typed settings, surface rules, Discord adapters and hot reload | First-party plugin ports and samples on build 357200 |
 | 5 | Extension research | Go/no-go decisions and working samples for the supported extensions |
 | 6 | Author onboarding | Build and reload the sample from the API guide |
 
