@@ -12,7 +12,8 @@ export const jsxDEV = jsx
 export const Fragment = (props: { children?: Node }) => flatten(props.children)
 
 export namespace JSX {
-	export type Element = import('./types').Element | Node
+	export type Element = import('./types').Element
+	export type ElementType = (props: never) => Node
 	export interface ElementChildrenAttribute {
 		children: unknown
 	}

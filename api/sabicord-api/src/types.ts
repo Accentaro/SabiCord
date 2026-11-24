@@ -1,23 +1,11 @@
 import type { ThemesApi } from '../../themes-api/types'
-
-export type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] }
+import type { PhoenixProps, ScalarProperty } from './props'
 
 /** What the Plugins page shows for a plugin, and how it reports problems. */
 export interface PluginInfo {
 	id: string
 	manifest: Record<string, unknown>
 	reportError(error: unknown): void
-}
-
-/** A plugin's saved settings: the plugin's defaults with whatever the user changed. */
-export interface JsonStorage<T> {
-	get(): T
-	/** Merges `patch` into the settings (nested objects merge, everything else replaces), saves them and notifies. */
-	set(patch: DeepPartial<T>): void
-	/** Called after every `set`; returns a function that removes the listener. */
-	subscribe(listener: (value: T) => void): () => void
-	/** Valenced's React hook. Settings pages render again after every change, so this is `get`. */
-	use(): T
 }
 
 export interface Message {
@@ -38,14 +26,40 @@ export interface PreInitApi {
 	cleanup(fn: () => void): void
 }
 
-export interface StartApi<T> {
+interface SettingBase {
+	label: string
+	description?: string
+	icon?: string
+}
+
+type SettingField =
+	| (SettingBase & { type: 'switch'; default: boolean })
+	| (SettingBase & { type: 'slider'; default: number; min?: number; max?: number; step?: number; display?: 'percent' | 'number'; unit?: string })
+	| (SettingBase & { type: 'choice'; default: string; options: readonly { label: string; value: string }[] })
+	| { type: 'hidden'; default: string | number }
+
+export type SettingsSchema = Record<string, SettingField>
+export type SettingsValues<S extends SettingsSchema> = {
+	-readonly [K in keyof S]:
+		S[K] extends { type: 'switch' } ? boolean
+		: S[K] extends { type: 'choice'; options: readonly { value: infer V }[] } ? V
+		: S[K]['default'] extends number ? number
+		: string
+}
+
+export interface SettingsControls<T> {
+	settings: Readonly<T>
+	setSettings(patch: Partial<T>): void
+	onSettingsChange(listener: (settings: T) => void): () => void
+}
+
+export interface StartApi<T> extends SettingsControls<T> {
 	plugin: PluginInfo
 	cleanup(fn: () => void): void
-	jsonStorage: JsonStorage<T>
 }
 
 export interface SettingsProps<T> {
-	api: { plugin: PluginInfo; jsonStorage: JsonStorage<T> }
+	api: SettingsControls<T> & { plugin: PluginInfo }
 }
 
 /** A node of a settings page, made by the components in `@sabicord/api/components`. */
@@ -53,18 +67,19 @@ export interface Element {
 	$: string
 	props: Record<string, unknown>
 	children: Node[]
+	native?: UiElement
 }
 export type Node = Element | string | number | boolean | null | undefined | Node[]
 
-export interface PluginDefinition<T extends object = Record<string, never>> {
+export interface PluginDefinition<S extends SettingsSchema = Record<string, never>> {
 	/** Runs before Discord starts; theme plugins register their themes and packs here. */
 	preInit?(api: PreInitApi): void
 	/** The plugin's settings with their defaults. Saved per plugin and kept across updates. */
-	jsonStorage?: { default: T }
+	settings?: S
 	/** The page behind "Tap for settings" on the Plugins page. Runs again after every change on it. */
-	SettingsComponent?(props: SettingsProps<T>): Node
+	SettingsComponent?(props: SettingsProps<SettingsValues<S>>): Node
 	/** Runs at launch, before Discord builds its first screen: keep it quick and use `defer` for slow work. */
-	start?(api: StartApi<T>): void
+	start?(api: StartApi<SettingsValues<S>>): void
 }
 
 export interface ButtonOptions {
@@ -82,17 +97,13 @@ export type UiReference =
 	| { from: UiSelector; prop: string; nonEmpty: true }
 	| { from: UiSelector; prop: 'uri'; descendants?: boolean; startsWith?: string; includes?: string; excludes?: string }
 
-export type UiValue =
-	| string
-	| number
-	| boolean
-	| null
-	| readonly [number, number, number, number]
+type UiExpression =
 	| UiReference
 	| { when: UiValue; then: UiValue; else: UiValue }
 	| { offsetLeft: number | { when: UiValue; then: UiValue; else: UiValue } }
 
-export type UiProps = Record<string, UiValue>
+export type UiValue = ScalarProperty | UiExpression
+export type UiProps = { [K in keyof PhoenixProps]?: PhoenixProps[K] | UiExpression | null }
 
 export interface UiPatchOptions {
 	slide?: { prop: string; children: readonly (readonly number[])[]; motion: AnimationOptions }
@@ -119,7 +130,7 @@ export type UiElement = {
 } & (
 	| { type: 'view' | 'text' | 'stack' | 'image'; children?: readonly UiElement[]; clone?: never; template?: never }
 	| { clone: true; icon?: string; type?: never; children?: never; template?: never }
-	| { template: UiSelector; icon?: string; type?: never; children?: never; clone?: never }
+	| { template: UiSelector; icon?: string; replaceText?: string; type?: never; children?: never; clone?: never }
 )
 
 export interface ImageOptions {
@@ -163,7 +174,7 @@ export interface Host {
 		find(selector: UiSelector): UiNode[]
 		patch(selector: UiSelector, props: UiProps, options?: UiPatchOptions): () => void
 		hide(selector: UiSelector): () => void
-		add(selector: UiSelector, element: UiElement): () => void
+		add(selector: UiSelector, element: UiElement | Element): () => void
 		on(selector: UiSelector, event: string, handler: (nodeId: number) => void, options?: { intercept?: boolean }): () => void
 		emit(selector: UiSelector, event: 'press' | 'longPress'): boolean
 		decorate(selector: UiSelector, options: DecorationOptions): () => void

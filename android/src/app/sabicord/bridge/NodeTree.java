@@ -75,6 +75,7 @@ public final class NodeTree implements OpVisitor {
     }
 
     private final int semanticKey;
+    private final int[] observedTags;
     private final Map<Integer, Node> nodes = new HashMap<>();
     private final Map<String, Set<Integer>> selectors = new HashMap<>();
     private int root;
@@ -82,6 +83,7 @@ public final class NodeTree implements OpVisitor {
 
     public NodeTree(PropTable props) {
         semanticKey = props.id("accessibilityId");
+        observedTags = new int[props.size()];
     }
 
     public Node get(int id) { return nodes.get(id); }
@@ -89,6 +91,8 @@ public final class NodeTree implements OpVisitor {
     public Node root() { return get(root); }
 
     public List<Node> nodes() { return new ArrayList<>(nodes.values()); }
+
+    public int observedTags(int key) { return observedTags[key]; }
 
     public List<Node> find(String selector) {
         List<Node> matches = new ArrayList<>();
@@ -104,6 +108,7 @@ public final class NodeTree implements OpVisitor {
 
     @Override
     public void valueEnd(Batch batch, int id, int key, int tag, int at, int end, boolean portable) {
+        if (key >= 0 && key < observedTags.length) observedTags[key] |= 1 << tag;
         Node node = get(id);
         if (node == null) return;
         // Keep a tag for tooling even when a value depends on the current batch's list table.

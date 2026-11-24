@@ -28,7 +28,14 @@ mkdirSync(dirname(out), { recursive: true })
 const { rolldown } = await import(pathToFileURL(createRequire(findPackageJson(pluginDir)).resolve('rolldown')).href)
 const STUB = '\0sabicord-stub'
 const apiSource = join(here, '..', 'api', 'sabicord-api', 'src')
-const API_MODULES = { '@sabicord/api': 'index.ts', '@sabicord/api/components': 'components.ts', '@sabicord/api/jsx-runtime': 'jsx-runtime.ts' }
+const uiSource = join(here, '..', 'api', 'sabicord-ui', 'src')
+const API_MODULES = {
+	'@sabicord/api': join(apiSource, 'index.ts'),
+	'@sabicord/api/components': join(apiSource, 'components.ts'),
+	'@sabicord/api/jsx-runtime': join(apiSource, 'jsx-runtime.ts'),
+	'@sabicord/ui/components': join(uiSource, 'components.ts'),
+	'@sabicord/ui/motion': join(uiSource, 'motion.ts'),
+}
 const bundle = await rolldown({
 	input: entry,
 	shimMissingExports: true,
@@ -36,7 +43,7 @@ const bundle = await rolldown({
 	transform: { jsx: { runtime: 'automatic', importSource: '@sabicord/api' } },
 	plugins: [{
 		name: 'sabicord-api',
-		resolveId: id => (API_MODULES[id] ? join(apiSource, API_MODULES[id]) : null),
+		resolveId: id => Object.hasOwn(API_MODULES, id) ? API_MODULES[id] : null,
 	}, {
 		name: 'stub-imports',
 		resolveId: id => (id === STUB || !(id.startsWith('.') || id.startsWith('/') || /^[A-Za-z]:[\\/]/.test(id)) ? STUB : null),

@@ -1,4 +1,4 @@
-import { ui } from '@sabicord/api'
+import { definePluginSettings, ui } from '@sabicord/api'
 import {
 	Page,
 	Swatch,
@@ -9,55 +9,44 @@ import {
 	TableSliderRow,
 	TableSwitchRow,
 	Thumbnail,
-} from '@sabicord/api/components'
-import type { SettingsProps } from '@sabicord/api'
+} from '@sabicord/ui/components'
+import type { SettingsProps, SettingsValues } from '@sabicord/api'
 
-export interface Settings {
-	showAvatar: boolean
-	showStatus: boolean
-	collapseWhileTyping: boolean
-	animate: boolean
-	background: 'none' | 'colour' | 'image'
-	backgroundColour: number
-	backgroundImage: string
-	/** How much of the chatbox's own colour is drawn over the background. */
-	dim: number
-	blur: number
-}
-
-export const defaults: Settings = {
-	showAvatar: true,
-	showStatus: false,
-	collapseWhileTyping: false,
-	animate: true,
-	background: 'none',
-	backgroundColour: 0x5865f2,
-	backgroundImage: '',
-	dim: 0.5,
-	blur: 0,
-}
+export const schema = definePluginSettings({
+	showAvatar: { type: 'switch', label: 'Show avatar', default: true },
+	showStatus: { type: 'switch', label: 'Show status', default: false },
+	collapseWhileTyping: { type: 'switch', label: 'Collapse while typing', default: false },
+	animate: { type: 'switch', label: 'Animate', default: true },
+	background: {
+		type: 'choice', label: 'Background', default: 'none',
+		options: [{ label: 'None', value: 'none' }, { label: 'Colour', value: 'colour' }, { label: 'Image', value: 'image' }],
+	},
+	backgroundColour: { type: 'hidden', default: 0x5865f2 },
+	backgroundImage: { type: 'hidden', default: '' },
+	dim: { type: 'slider', label: 'Dim', default: 0.5, min: 0, max: 1, step: 0.05 },
+	blur: { type: 'slider', label: 'Blur', default: 0, min: 0, max: 24, step: 1 },
+})
+export type Settings = SettingsValues<typeof schema>
 
 // The chatbox is wide and short (about 6.7 to 1): the picture is cropped to that shape, no larger than this.
 const imageSize = { maxWidth: 1200, maxHeight: 180 }
 
-export default function SettingsComponent({ api: { jsonStorage, plugin } }: SettingsProps<Settings>) {
-	const settings = jsonStorage.get()
-
+export default function SettingsComponent({ api: { settings, setSettings } }: SettingsProps<Settings>) {
 	const pickColour = () =>
 		ui.showColourPicker(settings.backgroundColour, backgroundColour =>
-			jsonStorage.set({ background: 'colour', backgroundColour }),
+			setSettings({ background: 'colour', backgroundColour }),
 		)
 
 	const pickImage = () =>
 		ui.pickImage(imageSize, path => {
-			const old = jsonStorage.get().backgroundImage
+			const old = settings.backgroundImage
 			if (old) ui.deleteImage(old)
-			jsonStorage.set({ background: 'image', backgroundImage: path })
+			setSettings({ background: 'image', backgroundImage: path })
 		})
 
 	const removeBackground = () => {
 		if (settings.backgroundImage) ui.deleteImage(settings.backgroundImage)
-		jsonStorage.set({ background: 'none', backgroundImage: '' })
+		setSettings({ background: 'none', backgroundImage: '' })
 	}
 
 	return (
@@ -66,23 +55,23 @@ export default function SettingsComponent({ api: { jsonStorage, plugin } }: Sett
 				<TableSwitchRow
 					label="Show avatar"
 					value={settings.showAvatar}
-					onValueChange={showAvatar => jsonStorage.set({ showAvatar })}
+					onValueChange={showAvatar => setSettings({ showAvatar })}
 				/>
 				<TableSwitchRow
 					label="Show status"
 					value={settings.showStatus}
-					onValueChange={showStatus => jsonStorage.set({ showStatus })}
+					onValueChange={showStatus => setSettings({ showStatus })}
 				/>
 				<TableSwitchRow
 					label="Collapse while typing"
 					value={settings.collapseWhileTyping}
-					onValueChange={collapseWhileTyping => jsonStorage.set({ collapseWhileTyping })}
+					onValueChange={collapseWhileTyping => setSettings({ collapseWhileTyping })}
 				/>
 				<TableSwitchRow
 					label="Animate"
 					subLabel="Fade the avatar out and back instead of switching at once"
 					value={settings.animate}
-					onValueChange={animate => jsonStorage.set({ animate })}
+					onValueChange={animate => setSettings({ animate })}
 				/>
 			</TableRowGroup>
 			<TableRadioGroup
@@ -91,7 +80,7 @@ export default function SettingsComponent({ api: { jsonStorage, plugin } }: Sett
 				onChange={background => {
 					if (background === 'colour') pickColour()
 					else if (background === 'image' && !settings.backgroundImage) pickImage()
-					else jsonStorage.set({ background })
+					else setSettings({ background })
 				}}
 			>
 				<TableRadioRow label="None" value="none" />
@@ -127,7 +116,7 @@ export default function SettingsComponent({ api: { jsonStorage, plugin } }: Sett
 						min={0}
 						max={1}
 						step={0.05}
-						onValueChange={dim => jsonStorage.set({ dim })}
+						onValueChange={dim => setSettings({ dim })}
 					/>
 					{settings.background === 'image' && (
 						<TableSliderRow
@@ -137,7 +126,7 @@ export default function SettingsComponent({ api: { jsonStorage, plugin } }: Sett
 							max={24}
 							step={1}
 							display="number"
-							onValueChange={blur => jsonStorage.set({ blur })}
+							onValueChange={blur => setSettings({ blur })}
 						/>
 					)}
 				</TableRowGroup>

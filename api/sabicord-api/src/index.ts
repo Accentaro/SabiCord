@@ -1,9 +1,10 @@
 import { host } from './host'
 
-export { plugin } from './plugin'
+export { definePluginSettings, plugin } from './plugin'
 export { getAssetByName } from './icons'
 export { Animation, animate } from './animation'
 export type * from './types'
+export type * from './props'
 
 /** Message hooks. */
 export const messages = host.messages

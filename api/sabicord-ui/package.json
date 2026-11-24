@@ -1,0 +1,9 @@
+{
+	"name": "@sabicord/ui",
+	"version": "2.0.0",
+	"private": true,
+	"exports": {
+		"./components": "./src/components.ts",
+		"./motion": "./src/motion.ts"
+	}
+}

@@ -1,4 +1,4 @@
-import { defer, log, messages, net, plugin, storage } from '@sabicord/api'
+import { definePluginSettings, defer, log, messages, net, plugin, storage } from '@sabicord/api'
 import { BuiltIn, cleanMessage, compile, type RuleSet } from './rules'
 
 /** ClearURLs' official, regularly updated rule list (LGPL-3.0 data, downloaded, not bundled). */
@@ -6,7 +6,10 @@ const OfficialRules = 'https://rules2.clearurls.xyz/data.minify.json'
 const RefreshAfter = 24 * 60 * 60 * 1000
 
 export default plugin({
-	start() {
+	settings: definePluginSettings({
+		cleanLinks: { type: 'switch', label: 'Clean links', description: 'Remove tracking parameters from outgoing links', default: true },
+	}),
+	start({ settings }) {
 		let providers = compile(BuiltIn, true)
 
 		// The saved and the official lists load after Discord has started: start must stay quick. Until then the
@@ -28,7 +31,7 @@ export default plugin({
 		})
 
 		messages.onBeforeSend(message => {
-			message.content = cleanMessage(message.content, providers)
+			if (settings.cleanLinks) message.content = cleanMessage(message.content, providers)
 		})
 	},
 })

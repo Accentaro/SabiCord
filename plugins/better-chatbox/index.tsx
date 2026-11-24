@@ -1,6 +1,7 @@
-import { Animation, animate, plugin, ui } from '@sabicord/api'
+import { plugin, ui } from '@sabicord/api'
 import type { UiElement, UiReference, UiSelector, UiValue } from '@sabicord/api'
-import SettingsComponent, { defaults } from './settings'
+import { Animation, animate } from '@sabicord/ui/motion'
+import SettingsComponent, { schema } from './settings'
 import type { Settings } from './settings'
 
 // Port of LampDelivery's BetterChatbox. The paths follow the composer and You bar on Phoenix 357200.
@@ -70,10 +71,10 @@ function avatarNode(settings: Settings, visible: UiValue): UiElement {
 	}
 }
 
-export default plugin<Settings>({
-	jsonStorage: { default: defaults },
+export default plugin({
+	settings: schema,
 	SettingsComponent,
-	start({ jsonStorage, cleanup }) {
+	start({ settings, onSettingsChange }) {
 		const rules: Array<() => void> = []
 		const clear = () => {
 			for (const remove of rules.splice(0)) remove()
@@ -95,7 +96,7 @@ export default plugin<Settings>({
 				ui.add(avatarLayer, avatarNode(settings, visible)),
 			)
 		}
-		update(jsonStorage.get())
-		cleanup(jsonStorage.subscribe(update))
+		update(settings)
+		onSettingsChange(update)
 	},
 })

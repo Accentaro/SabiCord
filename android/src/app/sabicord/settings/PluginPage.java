@@ -49,8 +49,51 @@ final class PluginPage {
             case "Text": return text(node);
             case "TableRowGroup": return group(node);
             case "TableRadioGroup": return radioGroup(node);
-            default: return null;
+            case "View": case "Stack": return container(node);
+            case "Avatar": case "Image": return image(node);
+            default: return row(node, null);
         }
+    }
+
+    private View container(JSONObject node) {
+        JSONObject props = node.optJSONObject("props");
+        LinearLayout layout = new LinearLayout(ui.activity);
+        boolean row = "row".equals(props.optString("direction"));
+        layout.setOrientation(row ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        int gap = ui.dp((float) props.optDouble("gap", 0));
+        JSONArray children = node.optJSONArray("children");
+        for (int i = 0; children != null && i < children.length(); i++) {
+            View child = block(children.optJSONObject(i));
+            if (child == null) continue;
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    row ? ViewGroup.LayoutParams.WRAP_CONTENT : ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (layout.getChildCount() != 0) {
+                if (row) params.leftMargin = gap;
+                else params.topMargin = gap;
+            }
+            layout.addView(child, params);
+        }
+        return layout;
+    }
+
+    private View image(JSONObject node) {
+        JSONObject props = node.optJSONObject("props");
+        String uri = props.optString("uri");
+        int width = props.optInt("width", 40), height = props.optInt("height", width);
+        ImageView view = icon(uri, ui.strong);
+        if (view == null) {
+            view = new ImageView(ui.activity);
+            Bitmap image = BitmapFactory.decodeFile(uri);
+            if (image != null) view.setImageBitmap(image);
+        }
+        view.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(width), ui.dp(height)));
+        float radius = (float) props.optDouble("radius", "Avatar".equals(node.optString("$")) ? width / 2f : 0);
+        if (radius > 0) {
+            view.setBackground(ui.rounded(0, radius));
+            view.setClipToOutline(true);
+        }
+        return view;
     }
 
     private View text(JSONObject node) {

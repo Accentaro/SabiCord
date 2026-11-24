@@ -1,10 +1,9 @@
 import { host } from './host'
-import type { DeepPartial, JsonStorage } from './types'
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value)
 
-function merge(target: Record<string, unknown>, patch: Record<string, unknown>) {
+function merge(target: Record<string, unknown>, patch: object) {
 	for (const [key, value] of Object.entries(patch)) {
 		const current = target[key]
 		if (isObject(value) && isObject(current)) merge(current, value)
@@ -13,20 +12,19 @@ function merge(target: Record<string, unknown>, patch: Record<string, unknown>) 
 	return target
 }
 
-export function createJsonStorage<T extends object>(defaults: T): JsonStorage<T> {
+export function createSettingsStorage<T extends object>(defaults: T) {
 	let value: T | undefined
 	const listeners = new Set<(value: T) => void>()
 	const get = () =>
 		(value ??= merge(merge({}, defaults), (host.storage.get('settings') ?? {}) as Record<string, unknown>) as T)
 	return {
 		get,
-		use: get,
-		set(patch: DeepPartial<T>) {
+		set(patch: Partial<T>) {
 			value = merge(merge({}, get()), patch as Record<string, unknown>) as T
 			host.storage.set('settings', value)
 			for (const listener of [...listeners]) listener(value)
 		},
-		subscribe(listener) {
+		subscribe(listener: (value: T) => void) {
 			listeners.add(listener)
 			return () => listeners.delete(listener)
 		},

@@ -80,11 +80,14 @@
 			return dispose;
 		};
 		const rule = (selector, action, data, options) => registration('ui.rule', { selector, action, data, options }, 'ui.removeRule');
-		const serializeElement = ({ onPress, onLongPress, children, ...element }, bind) => ({
-			...element,
-			on: { press: bind(onPress), longPress: bind(onLongPress) },
-			children: children?.map(child => serializeElement(child, bind)),
-		});
+		const serializeElement = (input, bind) => {
+			const { onPress, onLongPress, children, ...element } = input.native ?? input;
+			return {
+				...element,
+				on: { press: bind(onPress), longPress: bind(onLongPress) },
+				children: children?.map(child => serializeElement(child, bind)),
+			};
+		};
 		const add = (selector, element) => registration('ui.rule', bind => ({
 			selector, action: 'add', data: serializeElement(element, bind),
 		}), 'ui.removeRule');
@@ -157,7 +160,7 @@
 				(pageCallbacks[id] ??= []).push(callback);
 				props[key] = { $cb: callback };
 			} else {
-				props[key] = value && typeof value === 'object' ? serialize(id, value) : value;
+				props[key] = value && typeof value === 'object' && typeof value.$ === 'string' ? serialize(id, value) : value;
 			}
 		}
 		return { $: node.$, props, children: node.children.map(child => serialize(id, child)) };

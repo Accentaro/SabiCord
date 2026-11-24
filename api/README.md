@@ -19,3 +19,30 @@ A node descriptor can build children or clone a live subtree with `template: sel
 live image URI reference or test whether a text input is empty. `animate(visible, timing)` applies a fade and
 scale transition to an owned node. `ui.decorate(selector, { color, image, dim, blur })` applies a host-side
 background layer. Pass the path returned by `ui.pickImage` for an image.
+
+`PhoenixProps` lists properties from the running build and the types of their observed wire values. Regenerate it
+with `node tools/gen-props.mjs` after visiting the relevant screens with the developer bridge enabled.
+
+## Plugin settings
+
+Declare fields once with `definePluginSettings`. The declaration supplies saved defaults, typed values and a
+host-side settings page. A plugin can provide `SettingsComponent` to render the same values with a custom layout.
+`setSettings` saves a patch. `onSettingsChange` subscribes to changes and is cleaned up with the plugin.
+
+```ts
+import { definePluginSettings, log, plugin } from '@sabicord/api'
+
+export default plugin({
+	settings: definePluginSettings({
+		showShortcut: { type: 'switch', label: 'Show shortcut', default: true },
+	}),
+	start({ settings, onSettingsChange }) {
+		const refresh = () => log(`Shortcut enabled: ${settings.showShortcut}`)
+		refresh()
+		onSettingsChange(refresh)
+	},
+})
+```
+
+Import JSX components from `@sabicord/ui/components` and set `jsxImportSource` to `@sabicord/api`. A component
+with a Phoenix template uses its live styling for `ui.add` and the corresponding control on a settings page.

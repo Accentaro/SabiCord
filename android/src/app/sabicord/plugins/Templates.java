@@ -24,7 +24,7 @@ final class Templates {
     private static final Set<String> TYPES = new HashSet<>(Arrays.asList("view", "text", "stack", "image"));
 
     static final class Element {
-        final String type, icon, label, semanticId;
+        final String type, icon, label, semanticId, text;
         final boolean cloneAnchor;
         final TreeSelector template;
         final List<Element> children = new ArrayList<>();
@@ -40,6 +40,7 @@ final class Templates {
             if (!cloneAnchor && template == null && !TYPES.contains(type)) throw new IllegalArgumentException("unknown UI element");
             icon = descriptor.optString("icon");
             label = descriptor.optString("label");
+            text = descriptor.optString("replaceText");
             semanticId = descriptor.optString("id");
             if (!semanticId.isEmpty() && !semanticId.startsWith("sabicord.")) throw new IllegalArgumentException("expected a Sabicord node ID");
             props = values.compile(descriptor.optJSONObject("props"));
@@ -87,7 +88,7 @@ final class Templates {
     private final PropTable props;
     private final Events events;
     private final Motion motion;
-    private final int semantic, label, uri, on;
+    private final int semantic, label, uri, on, text;
     private final Set<Integer> omitted;
     private int nextNode = FIRST_ID;
 
@@ -101,6 +102,7 @@ final class Templates {
         label = props.id("accessibilityLabel");
         uri = props.id("uri");
         on = props.id("on");
+        text = props.id("text");
     }
 
     NodeTree.Node source(Element element, NodeTree.Node anchor) {
@@ -114,7 +116,7 @@ final class Templates {
         if (source != null && !complete(source, new HashSet<>())) return null;
         Copy copy = new Copy(parent, source == null ? 0 : source.id);
         if (source == null) create(element, copy, ops);
-        else clone(source, copy, ops, element, new boolean[1], element.icon);
+        else clone(source, copy, ops, element, new boolean[2], element.icon, element.text);
         return copy;
     }
 
@@ -142,27 +144,38 @@ final class Templates {
     private int create(Element element, Copy copy, OpWriter ops) {
         int id = createNode(element.type, element, null, new Props(), copy, ops);
         if (!element.children.isEmpty()) {
-            int[] children = new int[element.children.size()];
-            for (int i = 0; i < children.length; i++) children[i] = create(element.children.get(i), copy, ops);
-            ops.children(id, children);
+            List<Integer> children = new ArrayList<>();
+            for (Element child : element.children) {
+                NodeTree.Node source = source(child, null);
+                if (!child.ready(source)) continue;
+                if (child.template == null && !child.cloneAnchor) children.add(create(child, copy, ops));
+                else if (source != null && complete(source, new HashSet<>())) {
+                    children.add(clone(source, copy, ops, child, new boolean[2], child.icon, child.text));
+                }
+            }
+            ops.children(id, children.stream().mapToInt(Integer::intValue).toArray());
         }
         return id;
     }
 
-    private int clone(NodeTree.Node source, Copy copy, OpWriter ops, Element root, boolean[] iconDone, String icon) {
+    private int clone(NodeTree.Node source, Copy copy, OpWriter ops, Element root, boolean[] changed, String icon, String labelText) {
         Props values = new Props();
         source.props.forEach((key, property) -> {
             if (!omitted.contains(key)) values.set(key, property);
         });
-        if (!iconDone[0] && "image".equals(source.type) && !icon.isEmpty()) {
+        if (!changed[0] && "image".equals(source.type) && !icon.isEmpty()) {
             values.setString(uri, icon);
-            iconDone[0] = true;
+            changed[0] = true;
+        }
+        if (!changed[1] && "text".equals(source.type) && !labelText.isEmpty()) {
+            values.setString(text, labelText);
+            changed[1] = true;
         }
         int id = createNode(source.type, root, source, values, copy, ops);
         if (source.children.length != 0) {
             int[] children = new int[source.children.length];
             for (int i = 0; i < children.length; i++) {
-                children[i] = clone(tree.get(source.children[i]), copy, ops, null, iconDone, icon);
+                children[i] = clone(tree.get(source.children[i]), copy, ops, null, changed, icon, labelText);
             }
             ops.children(id, children);
         }

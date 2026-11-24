@@ -113,6 +113,17 @@ public final class DevBridge {
                 main.postDelayed(() -> rules.remove(OWNER, id), PATCH_TIMEOUT);
                 return new JSONObject().put("expiresInMs", PATCH_TIMEOUT);
             }
+            case "props":
+                synchronized (tree) {
+                    JSONObject catalog = new JSONObject();
+                    for (int key = 0; key < props.size(); key++) {
+                        JSONArray tags = new JSONArray();
+                        int observed = tree.observedTags(key);
+                        for (int tag = 0; tag <= 12; tag++) if ((observed & (1 << tag)) != 0) tags.put(tag);
+                        catalog.put(props.name(key), tags);
+                    }
+                    return catalog;
+                }
             case "diagnostics": {
                 int stops = 0, errors = 0;
                 File file = new File(root, "diagnostics.txt");
