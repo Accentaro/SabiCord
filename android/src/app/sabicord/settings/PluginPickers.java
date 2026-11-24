@@ -29,6 +29,9 @@ import app.sabicord.themes.Files;
 
 /** The colour and image pickers plugins can open from their settings pages, drawn in Sabicord's look. */
 final class PluginPickers implements Pickers {
+    /** The longest side the cropper works on, in pixels; bigger photos are decoded smaller. */
+    private static final int MAX_PICTURE = 1600;
+
     private final Ui ui;
     private final Diagnostics diagnostics;
     /** Draws the page again; the picked value reaches the plugin first, as both go through the plugin thread in order. */
@@ -108,15 +111,21 @@ final class PluginPickers implements Pickers {
     public void image(File directory, int maxWidth, int maxHeight, Consumer<String> onPick) {
         main.post(() -> {
             try {
-                FilePicker.openImage(ui.activity, uri -> new Thread(() -> save(uri, directory, maxWidth, maxHeight, onPick), "sabicord-image").start());
+                FilePicker.openImage(ui.activity, uri -> new Thread(() -> {
+                    Bitmap picture = decode(uri);
+                    if (picture == null) return;
+                    // The user places the picture in the shape it will fill, then it is saved.
+                    main.post(() -> ImageCropper.show(ui, picture, maxWidth, maxHeight,
+                            cropped -> new Thread(() -> write(cropped, directory, onPick), "sabicord-image").start()));
+                }, "sabicord-image").start());
             } catch (Exception e) {
                 diagnostics.error("image picker", e);
             }
         });
     }
 
-    /** Saves a scaled, upright copy: the picked file may be a huge photo and stays the user's own. */
-    private void save(Uri uri, File directory, int maxWidth, int maxHeight, Consumer<String> onPick) {
+    /** The picked picture, upright and no larger than a screen or two: it may be a huge photo, and stays the user's own. */
+    private Bitmap decode(Uri uri) {
         try (InputStream in = ui.activity.getContentResolver().openInputStream(uri)) {
             if (in == null) throw new java.io.IOException("the image could not be opened");
             byte[] data = Files.read(in);
@@ -125,9 +134,7 @@ final class PluginPickers implements Pickers {
             BitmapFactory.decodeByteArray(data, 0, data.length, bounds);
             BitmapFactory.Options options = new BitmapFactory.Options();
             options.inSampleSize = 1;
-            while (bounds.outWidth / (options.inSampleSize * 2) >= maxWidth && bounds.outHeight / (options.inSampleSize * 2) >= maxHeight) {
-                options.inSampleSize *= 2;
-            }
+            while (Math.max(bounds.outWidth, bounds.outHeight) / (options.inSampleSize * 2) >= MAX_PICTURE) options.inSampleSize *= 2;
             Bitmap bitmap = BitmapFactory.decodeByteArray(data, 0, data.length, options);
             if (bitmap == null) throw new java.io.IOException("not an image");
             Matrix matrix = new Matrix();
@@ -135,18 +142,24 @@ final class PluginPickers implements Pickers {
                 case ExifInterface.ORIENTATION_ROTATE_90: matrix.postRotate(90); break;
                 case ExifInterface.ORIENTATION_ROTATE_180: matrix.postRotate(180); break;
                 case ExifInterface.ORIENTATION_ROTATE_270: matrix.postRotate(270); break;
-                default: break;
+                default: return bitmap;
             }
-            float scale = Math.min(1f, Math.min((float) maxWidth / bitmap.getWidth(), (float) maxHeight / bitmap.getHeight()));
-            matrix.postScale(scale, scale);
-            Bitmap result = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
+            return Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
+        } catch (Exception e) {
+            diagnostics.error("image picker", e);
+            return null;
+        }
+    }
+
+    private void write(Bitmap picture, File directory, Consumer<String> onPick) {
+        try {
             directory.mkdirs();
             // A JPEG cannot hold transparency, and saving one flattens translucent pixels into dull colours. Images
             // with an alpha channel stay PNGs, so what is see-through shows what is behind it.
-            boolean transparent = result.hasAlpha();
+            boolean transparent = picture.hasAlpha();
             File out = new File(directory, "image-" + System.currentTimeMillis() + (transparent ? ".png" : ".jpg"));
             try (FileOutputStream stream = new FileOutputStream(out)) {
-                result.compress(transparent ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, 90, stream);
+                picture.compress(transparent ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, 90, stream);
             }
             onPick.accept(out.getPath());
             redraw.run();

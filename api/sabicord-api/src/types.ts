@@ -77,7 +77,10 @@ export interface ButtonOptions {
 }
 
 export interface ImageOptions {
-	/** The picked image is scaled down to fit this many pixels. */
+	/**
+	 * The user crops the picked image to the shape of maxWidth x maxHeight (move, zoom, rotate), and it is saved no
+	 * larger than this many pixels.
+	 */
 	maxWidth: number
 	maxHeight: number
 }

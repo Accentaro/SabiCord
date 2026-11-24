@@ -10,8 +10,8 @@ public interface Pickers {
     void colour(int initial, IntConsumer onPick);
 
     /**
-     * Opens the gallery; calls back with the path of a copy saved in {@code directory}, scaled down to fit
-     * {@code maxWidth} x {@code maxHeight}. Nothing is called when the user backs out.
+     * Opens the gallery, then a cropper in the shape of {@code maxWidth} x {@code maxHeight}; calls back with the path of
+     * the cropped copy saved in {@code directory}, no larger than that. Nothing is called when the user backs out.
      */
     void image(File directory, int maxWidth, int maxHeight, Consumer<String> onPick);
 }
