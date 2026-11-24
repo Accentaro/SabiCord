@@ -56,25 +56,38 @@
 	/** What `@sabicord/api` exports for plugin `id`. */
 	const hostApi = id => {
 		const entry = loaded[id];
-		const registration = (name, params, removal, handler) => {
-			const callback = handler && register(id, handler);
+		const registration = (name, params, removal) => {
+			const registered = [];
+			const bind = handler => {
+				if (!handler) return undefined;
+				const callback = register(id, handler);
+				registered.push(callback);
+				return callback;
+			};
 			let rule;
 			try {
-				rule = call(name, { ...params, plugin: id, callback });
+				rule = call(name, { ...(typeof params === 'function' ? params(bind) : params), plugin: id });
 			} catch (error) {
-				delete callbacks[callback];
+				for (const callback of registered) delete callbacks[callback];
 				throw error;
 			}
 			const dispose = () => {
 				call(removal, { plugin: id, id: rule });
-				delete callbacks[callback];
+				for (const callback of registered) delete callbacks[callback];
 				remove(entry.cleanups, dispose);
 			};
 			entry.cleanups.push(dispose);
 			return dispose;
 		};
-		const rule = (selector, action, data, handler) =>
-			registration('ui.rule', { selector, action, data }, 'ui.removeRule', handler);
+		const rule = (selector, action, data, options) => registration('ui.rule', { selector, action, data, options }, 'ui.removeRule');
+		const serializeElement = ({ onPress, onLongPress, children, ...element }, bind) => ({
+			...element,
+			on: { press: bind(onPress), longPress: bind(onLongPress) },
+			children: children?.map(child => serializeElement(child, bind)),
+		});
+		const add = (selector, element) => registration('ui.rule', bind => ({
+			selector, action: 'add', data: serializeElement(element, bind),
+		}), 'ui.removeRule');
 		return {
 			info: info(id),
 			cleanup: fn => entry.cleanups.push(fn),
@@ -109,17 +122,19 @@
 			},
 			ui: {
 				find: selector => call('ui.find', { plugin: id, selector }),
-				patch: (selector, props) => rule(selector, 'patch', props),
+				patch: (selector, props, options) => rule(selector, 'patch', props, options),
 				hide: selector => rule(selector, 'hide'),
-				add: (selector, { onPress, ...element }) => rule(selector, 'add', element, onPress),
+				add,
 				on: (selector, event, handler, options) =>
-					registration('ui.on', { selector, event, intercept: options?.intercept }, 'ui.off', handler),
+					registration('ui.on', bind => ({ selector, event, intercept: options?.intercept, callback: bind(handler) }), 'ui.off'),
+				emit: (selector, event) => call('ui.emit', { selector, event }) === true,
+				decorate: (selector, options) => registration('ui.decorate', { selector, options }, 'ui.removeDecoration'),
 				/**
 				 * A button cloned from the node with semantic id `after` and placed after it: same look, `icon` (a
 				 * `res://ic_mana_*` uri) and `label`. `onPress` runs on the plugin thread.
 				 */
 				addButton({ after, icon, label, onPress }) {
-					return rule(after, 'add', { clone: true, icon, label }, onPress);
+					return add(after, { clone: true, icon, label, onPress });
 				},
 				/** Opens the colour picker on the current colour (0xRRGGBB); onSelect gets the chosen one. */
 				showColourPicker: (colour, onSelect) => call('ui.pickColour', { plugin: id, callback: register(id, onSelect, true), colour }),
@@ -127,10 +142,6 @@
 				pickImage: ({ maxWidth, maxHeight }, onPick) =>
 					call('ui.pickImage', { plugin: id, callback: register(id, onPick, true), maxWidth, maxHeight }),
 				deleteImage: path => call('ui.deleteImage', { plugin: id, path }),
-			},
-			chatbox: {
-				/** The chat box's avatar and background; null puts it back as Discord draws it. */
-				configure: options => call('chatbox.configure', { plugin: id, options }),
 			},
 		};
 	};

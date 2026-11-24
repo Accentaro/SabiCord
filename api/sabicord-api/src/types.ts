@@ -76,7 +76,27 @@ export interface ButtonOptions {
 	onPress(): void
 }
 
-export type UiProps = Record<string, string | number | boolean | null>
+export type UiSelector = string | { id: string; parents?: number; path?: readonly number[] }
+
+export type UiReference =
+	| { from: UiSelector; prop: string; nonEmpty: true }
+	| { from: UiSelector; prop: 'uri'; descendants?: boolean; startsWith?: string; includes?: string; excludes?: string }
+
+export type UiValue =
+	| string
+	| number
+	| boolean
+	| null
+	| readonly [number, number, number, number]
+	| UiReference
+	| { when: UiValue; then: UiValue; else: UiValue }
+	| { offsetLeft: number | { when: UiValue; then: UiValue; else: UiValue } }
+
+export type UiProps = Record<string, UiValue>
+
+export interface UiPatchOptions {
+	slide?: { prop: string; children: readonly (readonly number[])[]; motion: AnimationOptions }
+}
 
 export interface UiNode {
 	id: number
@@ -89,9 +109,18 @@ export interface UiNode {
 
 export type UiElement = {
 	props?: UiProps
+	id?: string
 	label?: string
+	required?: UiValue
+	visible?: UiValue
+	motion?: AnimationOptions
 	onPress?(): void
-} & ({ type: 'view' | 'text' | 'stack' | 'image'; clone?: never } | { clone: true; icon?: string; type?: never })
+	onLongPress?(): void
+} & (
+	| { type: 'view' | 'text' | 'stack' | 'image'; children?: readonly UiElement[]; clone?: never; template?: never }
+	| { clone: true; icon?: string; type?: never; children?: never; template?: never }
+	| { template: UiSelector; icon?: string; type?: never; children?: never; clone?: never }
+)
 
 export interface ImageOptions {
 	/**
@@ -111,20 +140,12 @@ export interface AnimationOptions {
 	easing: Easing
 }
 
-export interface ChatboxOptions {
-	/** Your avatar at the left of the chat box. */
-	avatar: {
-		show: boolean
-		status: boolean
-		collapseWhileTyping: boolean
-		/** How the avatar fades out and back when it collapses. Omit it for no animation. */
-		animation?: AnimationOptions
-	}
-	/** What the chat box is drawn on. `image` is a path from `ui.pickImage`. */
-	background:
-		| { kind: 'none' }
-		| { kind: 'colour'; colour: number; dim: number }
-		| { kind: 'image'; image: string; dim: number; blur: number }
+export interface DecorationOptions {
+	color?: number
+	/** A path from `ui.pickImage`. */
+	image?: string
+	dim?: number
+	blur?: number
 }
 
 /** What the runtime gives each plugin; `@sabicord/api` re-exports its parts. */
@@ -139,15 +160,16 @@ export interface Host {
 	chat: { insertText(text: string): boolean }
 	navigation: { openGuild(guild: string): boolean; openSettings(): boolean }
 	ui: {
-		find(selector: string): UiNode[]
-		patch(selector: string, props: UiProps): () => void
-		hide(selector: string): () => void
-		add(selector: string, element: UiElement): () => void
-		on(selector: string, event: string, handler: (nodeId: number) => void, options?: { intercept?: boolean }): () => void
+		find(selector: UiSelector): UiNode[]
+		patch(selector: UiSelector, props: UiProps, options?: UiPatchOptions): () => void
+		hide(selector: UiSelector): () => void
+		add(selector: UiSelector, element: UiElement): () => void
+		on(selector: UiSelector, event: string, handler: (nodeId: number) => void, options?: { intercept?: boolean }): () => void
+		emit(selector: UiSelector, event: 'press' | 'longPress'): boolean
+		decorate(selector: UiSelector, options: DecorationOptions): () => void
 		addButton(button: ButtonOptions): void
 		showColourPicker(colour: number, onSelect: (colour: number) => void): void
 		pickImage(options: ImageOptions, onPick: (path: string) => void): void
 		deleteImage(path: string): void
 	}
-	chatbox: { configure(options: ChatboxOptions | null): void }
 }

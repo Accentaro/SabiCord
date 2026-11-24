@@ -13,6 +13,7 @@ import app.sabicord.bridge.PropTable;
 import app.sabicord.bridge.StaffFlag;
 import app.sabicord.bridge.StructureLog;
 import app.sabicord.plugins.DevBridge;
+import app.sabicord.plugins.Decorate;
 import app.sabicord.plugins.Events;
 import app.sabicord.packs.EmojiOverrides;
 import app.sabicord.packs.FontOverrides;
@@ -53,7 +54,8 @@ public final class Sabicord implements IXposedHookLoadPackage {
     private HostViews views;
     private app.sabicord.plugins.ChatBridge chat;
     private NodeTree tree;
-    private app.sabicord.plugins.ChatboxBridge chatbox;
+    private Rules rules;
+    private Decorate decorate;
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam param) {
@@ -141,22 +143,19 @@ public final class Sabicord implements IXposedHookLoadPackage {
                 diagnostics.error("message hook", error);
             }
         }
-        Rules rules = null;
         boolean devBridge = new File(root, "dev-bridge.key").isFile();
         if (messageHooks || devBridge) {
             tree = new NodeTree(props);
             Events events = new Events(tree, props, diagnostics);
             rules = new Rules(tree, props, events);
-            runtime.setUi(tree, props, rules, events);
+            decorate = new Decorate(tree, props, diagnostics);
+            runtime.setUi(tree, props, rules, events, decorate);
             if (devBridge) new DevBridge(root, tree, props, rules, diagnostics).start();
             if (messageHooks) {
                 chat = new app.sabicord.plugins.ChatBridge(props, diagnostics);
                 runtime.setChat(chat);
-                chatbox = new app.sabicord.plugins.ChatboxBridge(props, events, diagnostics);
-                runtime.setChatbox(chatbox);
             }
             app.sabicord.plugins.ChatBridge bridge = chat;
-            app.sabicord.plugins.ChatboxBridge chatboxBridge = chatbox;
             try {
                 XposedHelpers.findAndHookMethod("com.discord.nativeapp.bridge.WasmRuntime", param.classLoader, "nativeDispatch",
                         long.class, byte[].class, new XC_MethodHook() {
@@ -165,9 +164,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
                                 events.sawDispatch((Long) call.args[0], (java.lang.reflect.Method) call.method);
                                 try {
                                     byte[] frame = (byte[]) call.args[1];
-                                    // Events on our buttons, then cancelled GIF picks: the guest never hears of them.
-                                    byte[] avatar = chatboxBridge == null ? null : chatboxBridge.filter(frame);
-                                    if (avatar != null) frame = avatar;
+                                    // Events on owned views and canceled GIF picks are consumed here.
                                     byte[] ours = frame.length == 0 ? null : events.filter(frame);
                                     if (ours != null) frame = ours;
                                     byte[] gifs = frame.length == 0 || bridge == null ? null : bridge.filter(frame, runtime::gifPick);
@@ -202,7 +199,6 @@ public final class Sabicord implements IXposedHookLoadPackage {
             walkers.add(tree);
             walkers.add(rules);
         }
-        if (chatbox != null) walkers.add(chatbox);
         visitors = walkers.toArray(new OpVisitor[0]);
         Perf.lap(diagnostics, "rest of start");
         diagnostics.info("started: " + props.size() + " props, theme " + themes.activeName());
@@ -274,7 +270,8 @@ public final class Sabicord implements IXposedHookLoadPackage {
                 if (chat != null) chat.setViews(views);
             }
             surfaces.apply(views);
-            if (chatbox != null) chatbox.apply(views);
+            if (decorate != null) decorate.apply(views);
+            if (rules != null) rules.apply(views);
             settings.bind(views);
         } catch (Throwable error) {
             diagnostics.error("after applyOps", error);

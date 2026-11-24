@@ -1,0 +1,208 @@
+package app.sabicord.plugins;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import app.sabicord.bridge.NodeTree;
+import app.sabicord.bridge.OpWriter;
+import app.sabicord.bridge.PropTable;
+import app.sabicord.bridge.Props;
+import app.sabicord.bridge.TreeSelector;
+
+/** Compiles elements and clones live guest templates into the module's node ID range. */
+final class Templates {
+    private static final int FIRST_ID = 0x58000000, LAST_ID = 0x5bffffff;
+    private static final Set<String> TYPES = new HashSet<>(Arrays.asList("view", "text", "stack", "image"));
+
+    static final class Element {
+        final String type, icon, label, semanticId;
+        final boolean cloneAnchor;
+        final TreeSelector template;
+        final List<Element> children = new ArrayList<>();
+        final Map<Integer, RuleValues.Value> props;
+        final Map<String, Integer> handlers = new LinkedHashMap<>();
+        final RuleValues.Value required, visible;
+        final Motion.Timing timing;
+
+        Element(JSONObject descriptor, RuleValues values) {
+            type = descriptor.optString("type");
+            cloneAnchor = descriptor.optBoolean("clone");
+            template = descriptor.has("template") ? new TreeSelector(descriptor.opt("template")) : null;
+            if (!cloneAnchor && template == null && !TYPES.contains(type)) throw new IllegalArgumentException("unknown UI element");
+            icon = descriptor.optString("icon");
+            label = descriptor.optString("label");
+            semanticId = descriptor.optString("id");
+            if (!semanticId.isEmpty() && !semanticId.startsWith("sabicord.")) throw new IllegalArgumentException("expected a Sabicord node ID");
+            props = values.compile(descriptor.optJSONObject("props"));
+            JSONObject on = descriptor.optJSONObject("on");
+            if (on != null) on.keys().forEachRemaining(event -> handlers.put(event, on.optInt(event)));
+            JSONArray childList = descriptor.optJSONArray("children");
+            if (childList != null) for (int i = 0; i < childList.length(); i++) {
+                children.add(new Element(childList.optJSONObject(i), values));
+            }
+            required = descriptor.has("required") ? values.value(descriptor.opt("required")) : null;
+            visible = descriptor.has("visible") ? values.value(descriptor.opt("visible")) : null;
+            JSONObject motion = descriptor.optJSONObject("motion");
+            timing = visible == null ? null : new Motion.Timing(motion == null ? new JSONObject() : motion);
+        }
+
+        boolean ready(NodeTree.Node anchor) { return required == null || RuleValues.present(required.read(anchor, 0)); }
+    }
+
+    static final class Copy {
+        final List<Integer> ids = new ArrayList<>();
+        final List<Part> parts = new ArrayList<>();
+        final int parent, template;
+
+        Copy(int parent, int template) {
+            this.parent = parent;
+            this.template = template;
+        }
+    }
+
+    private static final class Part {
+        final int id;
+        final Element element;
+        final NodeTree.Node source;
+        Map<Integer, Object> values;
+
+        Part(int id, Element element, NodeTree.Node source, Map<Integer, Object> values) {
+            this.id = id;
+            this.element = element;
+            this.source = source;
+            this.values = values;
+        }
+    }
+
+    private final NodeTree tree;
+    private final PropTable props;
+    private final Events events;
+    private final Motion motion;
+    private final int semantic, label, uri, on;
+    private final Set<Integer> omitted;
+    private int nextNode = FIRST_ID;
+
+    Templates(NodeTree tree, PropTable props, Events events, Motion motion, Set<Integer> omitted) {
+        this.tree = tree;
+        this.props = props;
+        this.events = events;
+        this.motion = motion;
+        this.omitted = omitted;
+        semantic = props.id("accessibilityId");
+        label = props.id("accessibilityLabel");
+        uri = props.id("uri");
+        on = props.id("on");
+    }
+
+    NodeTree.Node source(Element element, NodeTree.Node anchor) {
+        if (element.cloneAnchor) return anchor;
+        if (element.template == null) return null;
+        List<NodeTree.Node> matches = element.template.find(tree);
+        return matches.isEmpty() ? null : matches.get(matches.size() - 1);
+    }
+
+    Copy create(Element element, int parent, NodeTree.Node source, OpWriter ops) {
+        if (source != null && !complete(source, new HashSet<>())) return null;
+        Copy copy = new Copy(parent, source == null ? 0 : source.id);
+        if (source == null) create(element, copy, ops);
+        else clone(source, copy, ops, element, new boolean[1], element.icon);
+        return copy;
+    }
+
+    void refresh(Copy copy, OpWriter ops) {
+        for (Part part : copy.parts) {
+            Map<Integer, Object> next = RuleValues.resolve(part.element.props, part.source);
+            if (!next.equals(part.values)) {
+                Props props = new Props();
+                RuleValues.encode(props, next, part.source);
+                ops.update(part.id, props);
+                part.values = next;
+            }
+            visibility(part);
+        }
+    }
+
+    void delete(Copy copy, OpWriter ops) {
+        ops.delete(copy.ids.stream().mapToInt(Integer::intValue).toArray());
+        for (int id : copy.ids) {
+            events.release(id);
+            motion.remove(id);
+        }
+    }
+
+    private int create(Element element, Copy copy, OpWriter ops) {
+        int id = createNode(element.type, element, null, new Props(), copy, ops);
+        if (!element.children.isEmpty()) {
+            int[] children = new int[element.children.size()];
+            for (int i = 0; i < children.length; i++) children[i] = create(element.children.get(i), copy, ops);
+            ops.children(id, children);
+        }
+        return id;
+    }
+
+    private int clone(NodeTree.Node source, Copy copy, OpWriter ops, Element root, boolean[] iconDone, String icon) {
+        Props values = new Props();
+        source.props.forEach((key, property) -> {
+            if (!omitted.contains(key)) values.set(key, property);
+        });
+        if (!iconDone[0] && "image".equals(source.type) && !icon.isEmpty()) {
+            values.setString(uri, icon);
+            iconDone[0] = true;
+        }
+        int id = createNode(source.type, root, source, values, copy, ops);
+        if (source.children.length != 0) {
+            int[] children = new int[source.children.length];
+            for (int i = 0; i < children.length; i++) {
+                children[i] = clone(tree.get(source.children[i]), copy, ops, null, iconDone, icon);
+            }
+            ops.children(id, children);
+        }
+        return id;
+    }
+
+    private int createNode(String type, Element element, NodeTree.Node source, Props values, Copy copy, OpWriter ops) {
+        if (nextNode > LAST_ID) throw new IllegalStateException("injected node range exhausted");
+        int id = nextNode++;
+        copy.ids.add(id);
+        Map<Integer, Integer> callbacks = new HashMap<>();
+        if (element != null) {
+            Map<Integer, Object> overrides = RuleValues.resolve(element.props, source);
+            RuleValues.encode(values, overrides, source);
+            values.setString(semantic, element.semanticId.isEmpty() ? "sabicord.node." + id : element.semanticId);
+            if (!element.label.isEmpty()) values.setString(label, element.label);
+            if (!element.handlers.isEmpty()) {
+                values.setStringArray(on, element.handlers.keySet());
+                element.handlers.forEach((name, callback) -> callbacks.put(props.id(name), callback));
+            }
+            if (!element.props.isEmpty() || element.visible != null) {
+                Part part = new Part(id, element, source, overrides);
+                copy.parts.add(part);
+                visibility(part);
+            }
+        }
+        events.own(id, callbacks);
+        ops.create(id, type, values);
+        return id;
+    }
+
+    private void visibility(Part part) {
+        if (part.element.visible != null) {
+            motion.set(part.id, RuleValues.present(part.element.visible.read(part.source, 0)), part.element.timing);
+        }
+    }
+
+    private boolean complete(NodeTree.Node node, Set<Integer> visited) {
+        if (node == null || !visited.add(node.id)) return false;
+        for (int child : node.children) if (!complete(tree.get(child), visited)) return false;
+        return true;
+    }
+}

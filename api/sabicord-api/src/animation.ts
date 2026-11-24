@@ -1,9 +1,9 @@
-import type { AnimationOptions } from './types'
+import type { AnimationOptions, UiValue } from './types'
 
 /**
  * Ready-made animations that match how Discord moves things, to pass wherever an API takes `AnimationOptions`:
  *
- *     chatbox.configure({ avatar: { ..., animation: Animation.standard }, background })
+ *     ui.add(surface, { type: 'view', ...animate(visible, Animation.standard) })
  */
 export const Animation = {
 	/** The change shows at once. */
@@ -13,3 +13,8 @@ export const Animation = {
 	standard: { duration: 200, easing: 'standard' },
 	slow: { duration: 350, easing: 'standard' },
 } as const satisfies Record<string, AnimationOptions>
+
+/** Controls an element's visibility with a fade and scale transition. */
+export function animate(visible: UiValue, motion: AnimationOptions = Animation.standard) {
+	return { visible, motion }
+}

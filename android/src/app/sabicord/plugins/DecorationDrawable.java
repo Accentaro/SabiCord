@@ -13,9 +13,9 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
 
-/** What the chat box's background is made of: the image, its blur, and the drawables laid over the host's own. */
-final class ChatboxPaint {
-    private ChatboxPaint() {}
+/** Drawing primitives for a decoration layered over a host view. */
+final class DecorationDrawable {
+    private DecorationDrawable() {}
 
     /** The image as a bitmap, blurred when asked; null when it cannot be read. */
     static Bitmap load(String path, float blur) {
@@ -86,31 +86,25 @@ final class ChatboxPaint {
     }
 
     /**
-     * The chat box's picture, inside its border: a colour or an image covering the box, then the box's own colour at
-     * the plugin's dim, so the text keeps the theme's contrast.
+     * An image or color inside the border, with the host background color at
+     * the configured dim.
      */
     static final class Art extends Drawable {
-        private final ChatboxBridge.Config config;
+        private final Decorate.Style style;
         private final Bitmap bitmap;
-        private final ChatboxBridge.Box box;
+        private final int baseColor;
         private final float inset, radius;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final Path clip = new Path();
         private final Rect source = new Rect();
         private final RectF area = new RectF();
 
-        Art(ChatboxBridge.Config config, Bitmap bitmap, ChatboxBridge.Box box, float density) {
-            this.config = config;
+        Art(Decorate.Style style, Bitmap bitmap, int baseColor, float border, float cornerRadius, float density) {
+            this.style = style;
             this.bitmap = bitmap;
-            this.box = box;
-            inset = box.border * density;
-            radius = Math.max(0, box.radius * density - inset);
-        }
-
-        /** True when this picture is already what the arguments describe, so nothing needs redrawing. */
-        boolean matches(ChatboxBridge.Config config, Bitmap bitmap, ChatboxBridge.Box box) {
-            return this.config == config && this.bitmap == bitmap && this.box.colour == box.colour
-                    && this.box.radius == box.radius && this.box.border == box.border;
+            this.baseColor = baseColor;
+            inset = border * density;
+            radius = Math.max(0, cornerRadius * density - inset);
         }
 
         @Override
@@ -121,17 +115,17 @@ final class ChatboxPaint {
             clip.addRoundRect(area, radius, radius, Path.Direction.CW);
             canvas.save();
             canvas.clipPath(clip);
-            if (config.background.equals("colour")) {
-                paint.setColor(config.colour | 0xff000000);
+            if (style.color != null) {
+                paint.setColor(style.color | 0xff000000);
                 canvas.drawRect(area, paint);
             } else if (bitmap != null) {
                 cover(bitmap.getWidth(), bitmap.getHeight(), area.width(), area.height());
                 paint.setAlpha(255);
                 canvas.drawBitmap(bitmap, source, area, paint);
             }
-            if (config.dim > 0) {
-                paint.setColor(box.colour | 0xff000000);
-                paint.setAlpha(Math.round(Math.max(0, Math.min(1, config.dim)) * 255));
+            if (style.dim > 0) {
+                paint.setColor(baseColor | 0xff000000);
+                paint.setAlpha(Math.round(Math.max(0, Math.min(1, style.dim)) * 255));
                 canvas.drawRect(area, paint);
             }
             canvas.restore();

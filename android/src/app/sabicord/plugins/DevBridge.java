@@ -18,6 +18,7 @@ import java.security.MessageDigest;
 import app.sabicord.Diagnostics;
 import app.sabicord.bridge.NodeTree;
 import app.sabicord.bridge.PropTable;
+import app.sabicord.bridge.TreeSelector;
 import app.sabicord.themes.Files;
 
 /** Opt-in development endpoint. Only structure and diagnostic counts leave the process. */
@@ -104,11 +105,11 @@ public final class DevBridge {
             case "find":
                 synchronized (tree) {
                     JSONArray matches = new JSONArray();
-                    for (NodeTree.Node node : tree.find(args.getString("selector"))) matches.put(describe(node, props));
+                    for (NodeTree.Node node : new TreeSelector(args.opt("selector")).find(tree)) matches.put(describe(node, props));
                     return matches;
                 }
             case "patch": {
-                int id = rules.register(OWNER, args.getString("selector"), "patch", args.getJSONObject("props"), 0);
+                int id = rules.register(OWNER, new TreeSelector(args.opt("selector")), "patch", args.getJSONObject("props"), null);
                 main.postDelayed(() -> rules.remove(OWNER, id), PATCH_TIMEOUT);
                 return new JSONObject().put("expiresInMs", PATCH_TIMEOUT);
             }

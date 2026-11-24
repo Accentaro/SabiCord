@@ -39,19 +39,17 @@ public final class Props {
         return put(key, value ? 2 : 1, new byte[0]);
     }
 
-    public Props setStringArray(int key, String value) {
+    public Props setStringArray(int key, java.util.Collection<String> values) {
         if (key < 0) return this;
-        byte[] text = value.getBytes(StandardCharsets.UTF_8);
-        byte[] encoded = new byte[9 + text.length];
-        encoded[0] = 1;
-        encoded[4] = 6;
-        for (int i = 0; i < 4; i++) encoded[5 + i] = (byte) (text.length >>> (8 * i));
-        System.arraycopy(text, 0, encoded, 9, text.length);
-        return put(key, 7, encoded);
-    }
-
-    public void merge(Props other) {
-        for (Entry entry : other.entries) put(entry.key, entry.tag, entry.value);
+        OpWriter encoded = new OpWriter();
+        encoded.i32(values.size());
+        for (String value : values) {
+            byte[] text = value.getBytes(StandardCharsets.UTF_8);
+            encoded.raw(new byte[] {6});
+            encoded.i32(text.length);
+            encoded.raw(text);
+        }
+        return put(key, 7, encoded.toByteArray());
     }
 
     public Props setInteger(int key, long value, int tag) {

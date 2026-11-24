@@ -13,3 +13,9 @@ node ID. Pass `{ intercept: true }` as the fourth argument to suppress delivery 
 
 Registrations return a removal function. Rules can be registered before their target screen opens and take effect
 on a Phoenix UI batch.
+
+Use `{ id, parents, path }` to target a node relative to a semantic ID. `path` holds zero-based child indexes.
+A node descriptor can build children or clone a live subtree with `template: selector`. Properties can use a
+live image URI reference or test whether a text input is empty. `animate(visible, timing)` applies a fade and
+scale transition to an owned node. `ui.decorate(selector, { color, image, dim, blur })` applies a host-side
+background layer. Pass the path returned by `ui.pickImage` for an image.

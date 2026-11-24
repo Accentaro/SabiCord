@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 import app.sabicord.Diagnostics;
 import app.sabicord.bridge.NodeTree;
 import app.sabicord.bridge.PropTable;
+import app.sabicord.bridge.TreeSelector;
 import app.sabicord.theme.Colors;
 import app.sabicord.theme.Stock;
 import app.sabicord.themes.Files;
@@ -45,7 +46,7 @@ public final class PluginRuntime {
     private PropTable props;
     private Rules rules;
     private Events events;
-    private volatile ChatboxBridge chatbox;
+    private Decorate decorate;
     private volatile Pickers pickers;
     private volatile int messageHooks;
 
@@ -64,15 +65,14 @@ public final class PluginRuntime {
 
     public void setChat(ChatBridge chat) { this.chat = chat; }
 
-    public void setChatbox(ChatboxBridge chatbox) { this.chatbox = chatbox; }
-
     public void setPickers(Pickers pickers) { this.pickers = pickers; }
 
-    public void setUi(NodeTree tree, PropTable props, Rules rules, Events events) {
+    public void setUi(NodeTree tree, PropTable props, Rules rules, Events events, Decorate decorate) {
         this.tree = tree;
         this.props = props;
         this.rules = rules;
         this.events = events;
+        this.decorate = decorate;
         events.setCallback((id, json) -> callback(id, json, null));
     }
 
@@ -243,23 +243,40 @@ public final class PluginRuntime {
             case "ui.find": {
                 JSONArray matches = new JSONArray();
                 synchronized (tree) {
-                    for (NodeTree.Node node : tree.find(args.getString("selector"))) matches.put(DevBridge.describe(node, props));
+                    for (NodeTree.Node node : new TreeSelector(args.opt("selector")).find(tree)) matches.put(DevBridge.describe(node, props));
                 }
                 return matches.toString();
             }
             case "ui.rule":
-                return Integer.toString(rules.register(plugin.id, args.getString("selector"), args.getString("action"),
-                        args.optJSONObject("data"), args.optInt("callback")));
+                return Integer.toString(rules.register(plugin.id, new TreeSelector(args.opt("selector")), args.getString("action"),
+                        args.optJSONObject("data"), args.optJSONObject("options")));
             case "ui.removeRule":
                 rules.remove(plugin.id, args.getInt("id"));
                 return null;
             case "ui.on":
-                return Integer.toString(events.listen(plugin.id, args.getString("selector"), args.getString("event"),
+                return Integer.toString(events.listen(plugin.id, new TreeSelector(args.opt("selector")), args.getString("event"),
                         args.getInt("callback"), args.optBoolean("intercept")));
             case "ui.off": {
                 events.remove(plugin.id, args.getInt("id"));
                 return null;
             }
+            case "ui.emit":
+                return Boolean.toString(events.emit(new TreeSelector(args.opt("selector")), args.getString("event")));
+            case "ui.decorate": {
+                JSONObject options = args.getJSONObject("options");
+                File image = null;
+                if (options.has("image")) {
+                    image = new File(options.getString("image")).getCanonicalFile();
+                    File data = repository.dataDirectory(plugin.id).getCanonicalFile();
+                    if (!image.getPath().startsWith(data.getPath() + File.separator) || !image.isFile()) {
+                        throw new IllegalArgumentException("expected an image picked for this plugin");
+                    }
+                }
+                return Integer.toString(decorate.add(plugin.id, new TreeSelector(args.opt("selector")), options, image));
+            }
+            case "ui.removeDecoration":
+                decorate.remove(plugin.id, args.getInt("id"));
+                return null;
             case "ui.pickColour": {
                 Pickers picker = pickers;
                 if (picker == null) throw new IllegalStateException("pickers are not available");
@@ -278,12 +295,6 @@ public final class PluginRuntime {
             case "ui.deleteImage": {
                 File image = new File(args.getString("path")).getCanonicalFile();
                 if (image.getPath().startsWith(repository.dataDirectory(plugin.id).getCanonicalPath() + File.separator)) image.delete();
-                return null;
-            }
-            case "chatbox.configure": {
-                ChatboxBridge bridge = chatbox;
-                if (bridge == null) throw new IllegalStateException("the chat box is not available");
-                bridge.configure(args.isNull("options") ? null : args.getJSONObject("options"));
                 return null;
             }
             case "navigation.openGuild": {

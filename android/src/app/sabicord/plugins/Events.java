@@ -12,17 +12,19 @@ import java.util.function.BiConsumer;
 import app.sabicord.Diagnostics;
 import app.sabicord.bridge.NodeTree;
 import app.sabicord.bridge.PropTable;
+import app.sabicord.bridge.TreeSelector;
 
 /** Routes native view events and sends navigation presses on Phoenix's event thread. */
 public final class Events {
     private static final byte[] EMPTY_OBJECT = {8, 0, 0, 0, 0};
 
     private static final class Listener {
-        final String owner, selector;
+        final String owner;
+        final TreeSelector selector;
         final int event, callback;
         final boolean intercept;
 
-        Listener(String owner, String selector, int event, int callback, boolean intercept) {
+        Listener(String owner, TreeSelector selector, int event, int callback, boolean intercept) {
             this.owner = owner;
             this.selector = selector;
             this.event = event;
@@ -35,7 +37,7 @@ public final class Events {
     private final PropTable props;
     private final Diagnostics diagnostics;
     private final int press, longPress, rowPress, indexKey, epochKey, uriKey;
-    private final Map<Integer, Integer> owned = new HashMap<>();
+    private final Map<Integer, Map<Integer, Integer>> owned = new HashMap<>();
     private final Map<Integer, Listener> listeners = new HashMap<>();
     private int nextListener;
 
@@ -66,7 +68,7 @@ public final class Events {
                 && Thread.currentThread().getName().equals("wasm-guest")) guest = new Handler(looper);
     }
 
-    public int listen(String owner, String selector, String name, int callbackId, boolean intercept) {
+    public int listen(String owner, TreeSelector selector, String name, int callbackId, boolean intercept) {
         int event = props.id(name);
         if (event < 0) throw new IllegalArgumentException("unknown event");
         synchronized (tree) {
@@ -83,7 +85,7 @@ public final class Events {
         }
     }
 
-    void own(int node, int callbackId) { owned.put(node, callbackId); }
+    void own(int node, Map<Integer, Integer> callbacks) { owned.put(node, callbacks); }
 
     void release(int node) { owned.remove(node); }
 
@@ -95,30 +97,31 @@ public final class Events {
     }
 
     private boolean drop(int id, int event) {
-        Integer ownCallback = owned.get(id);
+        Map<Integer, Integer> ownCallbacks = owned.get(id);
         BiConsumer<Integer, String> handler = callback;
-        if (ownCallback != null) {
-            if (event == press && ownCallback != 0 && handler != null) handler.accept(ownCallback, null);
+        if (ownCallbacks != null) {
+            Integer ownCallback = ownCallbacks.get(event);
+            if (ownCallback != null && handler != null) handler.accept(ownCallback, null);
             return true;
         }
         NodeTree.Node node = tree.get(id);
-        if (node == null || node.semanticId == null) return false;
+        if (node == null) return false;
         boolean intercept = false;
         for (Listener listener : listeners.values()) {
-            if (listener.event != event || !listener.selector.equals(node.semanticId)) continue;
+            if (listener.event != event || !listener.selector.find(tree).contains(node)) continue;
             if (handler != null) handler.accept(listener.callback, Integer.toString(id));
             intercept |= listener.intercept;
         }
         return intercept;
     }
 
-    public boolean pressSemantic(String selector) { return press(selector, press); }
+    private boolean pressSemantic(String selector) { return emit(new TreeSelector(selector), "press"); }
 
-    public boolean longPressSemantic(String selector) { return press(selector, longPress); }
-
-    private boolean press(String selector, int event) {
+    public boolean emit(TreeSelector selector, String name) {
+        int event = props.id(name);
+        if (event != press && event != longPress) throw new IllegalArgumentException("expected a press event");
         synchronized (tree) {
-            List<NodeTree.Node> matches = tree.find(selector);
+            List<NodeTree.Node> matches = selector.find(tree);
             if (matches.isEmpty() || event < 0) return false;
             return send(DispatchFilter.batch(new int[][] {{matches.get(matches.size() - 1).id, event}}, EMPTY_OBJECT));
         }

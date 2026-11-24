@@ -24,7 +24,24 @@ public final class NodeTree implements OpVisitor {
         }
 
         public int integer(int fallback) {
-            return tag == 3 && value != null ? OpWalker.readI32(value, 0) : fallback;
+            if (value == null) return fallback;
+            if (tag == 3) return OpWalker.readI32(value, 0);
+            return tag == 4 ? (int) OpWalker.readI64(value, 0) : fallback;
+        }
+
+        public float decimal(float fallback) {
+            return tag == 5 && value != null ? (float) Double.longBitsToDouble(OpWalker.readI64(value, 0)) : fallback;
+        }
+
+        public boolean nonEmptyString() {
+            return tag == 6 && value != null && OpWalker.readI32(value, 0) > 0;
+        }
+
+        public List<Float> rect() {
+            if (tag != 9 || value == null) return null;
+            List<Float> rect = new ArrayList<>(4);
+            for (int i = 0; i < 4; i++) rect.add(Float.intBitsToFloat(OpWalker.readI32(value, i * 4)));
+            return rect;
         }
     }
 
@@ -49,6 +66,11 @@ public final class NodeTree implements OpVisitor {
         public int integer(int key, int fallback) {
             Property prop = props.get(key);
             return prop == null ? fallback : prop.integer(fallback);
+        }
+
+        public float decimal(int key, float fallback) {
+            Property prop = props.get(key);
+            return prop == null ? fallback : prop.decimal(fallback);
         }
     }
 

@@ -1,32 +1,101 @@
-import { Animation, chatbox, plugin } from '@sabicord/api'
+import { Animation, animate, plugin, ui } from '@sabicord/api'
+import type { UiElement, UiReference, UiSelector, UiValue } from '@sabicord/api'
 import SettingsComponent, { defaults } from './settings'
 import type { Settings } from './settings'
 
-// Port of LampDelivery's Valenced plugin. Valenced patches the chatbox's React tree; Phoenix draws it in Rust, so the
-// avatar and the background are drawn by Sabicord from what this plugin asks for. Not ported: "Invert icons and text"
-// (Phoenix resolves colours in Rust) and the avatar's press and long-press choices (tap opens your profile, hold your
-// status).
-const options = (settings: Settings) => ({
-	avatar: {
-		show: settings.showAvatar,
-		status: settings.showStatus,
-		collapseWhileTyping: settings.collapseWhileTyping,
-		animation: settings.animate ? Animation.standard : Animation.none,
-	},
-	background:
-		settings.background === 'colour'
-			? ({ kind: 'colour', colour: settings.backgroundColour, dim: settings.dim } as const)
-			: settings.background === 'image' && settings.backgroundImage
-				? ({ kind: 'image', image: settings.backgroundImage, dim: settings.dim, blur: settings.blur } as const)
-				: ({ kind: 'none' } as const),
-})
+// Port of LampDelivery's BetterChatbox. The paths follow the composer and You bar on Phoenix 357200.
+const profile = 'you_bar_profile_button'
+const profileImages: UiSelector = { id: profile, parents: 1, path: [2] }
+const box: UiSelector = { id: 'composer', parents: 6 }
+const avatarLayer: UiSelector = { id: 'composer', parents: 7 }
+const row: UiSelector = { id: 'composer', parents: 4 }
+const typing: UiReference = { from: 'composer', prop: 'value', nonEmpty: true }
+
+const avatar: UiReference = { from: profileImages, prop: 'uri', descendants: true, startsWith: 'https://', includes: '/avatars/' }
+const decoration: UiReference = { from: profileImages, prop: 'uri', descendants: true, startsWith: 'https://', excludes: '/avatars/' }
+const status: UiReference = { from: profileImages, prop: 'uri', descendants: true, startsWith: 'res://rn_status_' }
+
+function avatarNode(settings: Settings, visible: UiValue): UiElement {
+	const children: UiElement[] = [
+		{ type: 'image', props: { uri: avatar, width: 60, height: 60, radius: 9999 } },
+		{
+			type: 'image',
+			props: {
+				absolute: true,
+				paddingBox: true,
+				gravity: 'top-start',
+				margin: [-6, -6, 0, 0],
+				uri: { when: decoration, then: decoration, else: avatar },
+				width: 72,
+				height: 72,
+				opacity: { when: decoration, then: 1, else: 0 },
+			},
+		},
+	]
+	if (settings.showStatus)
+		children.push({
+			type: 'view',
+			props: {
+				absolute: true,
+				paddingBox: true,
+				gravity: 'bottom-end',
+				direction: 'row',
+				align: 'center',
+				justify: 'center',
+				width: 18,
+				height: 18,
+				opacity: { when: status, then: 1, else: 0 },
+			},
+			children: [
+				{
+					type: 'image',
+					props: {
+						uri: { when: status, then: status, else: 'res://rn_status_online' },
+						width: 14,
+						height: 14,
+					},
+				},
+			],
+		})
+	return {
+		type: 'stack',
+		id: 'sabicord.chatbox.avatar',
+		label: 'Your avatar',
+		required: avatar,
+		...animate(visible, settings.animate ? Animation.standard : Animation.none),
+		props: { absolute: true, paddingBox: true, gravity: 'bottom-start', margin: [-7, 0, 0, -3], width: 60, height: 60, role: 'button' },
+		onPress: () => ui.emit(profile, 'press'),
+		onLongPress: () => ui.emit(profile, 'longPress'),
+		children,
+	}
+}
 
 export default plugin<Settings>({
 	jsonStorage: { default: defaults },
 	SettingsComponent,
 	start({ jsonStorage, cleanup }) {
-		chatbox.configure(options(jsonStorage.get()))
-		cleanup(jsonStorage.subscribe(settings => chatbox.configure(options(settings))))
-		cleanup(() => chatbox.configure(null))
+		const rules: Array<() => void> = []
+		const clear = () => {
+			for (const remove of rules.splice(0)) remove()
+		}
+		const update = (settings: Settings) => {
+			clear()
+			if (settings.background === 'colour')
+				rules.push(ui.decorate(box, { color: settings.backgroundColour, dim: settings.dim }))
+			if (settings.background === 'image' && settings.backgroundImage)
+				rules.push(ui.decorate(box, { image: settings.backgroundImage, dim: settings.dim, blur: settings.blur }))
+			if (!settings.showAvatar) return
+			const visible: UiValue = settings.collapseWhileTyping ? { when: typing, then: false, else: true } : true
+			rules.push(
+				ui.patch(
+					row,
+					{ padding: { offsetLeft: { when: avatar, then: { when: visible, then: 50, else: 0 }, else: 0 } } },
+					{ slide: { prop: 'padding', children: [[0, 0], [0, 1]], motion: settings.animate ? Animation.standard : Animation.none } },
+				),
+				ui.add(avatarLayer, avatarNode(settings, visible)),
+			)
+		}
+		update(jsonStorage.get())
+		cleanup(jsonStorage.subscribe(update))
 	},
 })
