@@ -65,6 +65,7 @@ public final class ThemesPage {
     private final PluginRepository plugins;
     private final Avatars avatars;
     private final PluginRuntime runtime;
+    private boolean pluginChanging;
     private final Diagnostics diagnostics;
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -322,7 +323,15 @@ public final class ThemesPage {
             card.addView(texts, textParams);
             android.widget.Switch toggle = ui.toggle(plugins.isEnabled(plugin.id));
             toggle.setContentDescription(plugin.name + " on");
-            toggle.setOnCheckedChangeListener((view, on) -> apply(() -> plugins.setEnabled(plugin.id, on)));
+            toggle.setEnabled(!pluginChanging);
+            toggle.setOnCheckedChangeListener((view, on) -> changePlugin("Updating plugin…", () -> {
+                runtime.setEnabled(plugin, on);
+                if (!runtime.canReload(plugin)) {
+                    changed = true;
+                    return "Restart to apply the plugin change.";
+                }
+                return plugin.name + (on ? " enabled." : " disabled.");
+            }));
             card.addView(toggle);
             card.setContentDescription(plugin.name);
             if (running.contains(plugin.id) && runtime.hasSettings(plugin.id)) {
@@ -338,7 +347,7 @@ public final class ThemesPage {
         for (String error : errors) hint("Could not read " + error);
         hint(installed.isEmpty()
                 ? "No plugins yet. Tap the gear to import a plugin ZIP (Sabicord or Valenced)."
-                : "Plugins load at launch, so turning one on or off applies after a restart. Long-press a plugin to see who made it or to remove it.");
+                : "Long-press a plugin to see who made it or to remove it.");
     }
 
     /** A plugin's settings page. The plugin describes it; it is drawn again from a fresh description after each change. */
@@ -403,7 +412,11 @@ public final class ThemesPage {
         remove.setContentDescription("Remove " + plugin.name);
         ui.pressable(remove, () -> {
             sheet.dismiss();
-            apply(() -> plugins.remove(plugin.id));
+            changePlugin("Removing plugin…", () -> {
+                if (runtime.running().stream().anyMatch(active -> active.id.equals(plugin.id))) runtime.setEnabled(plugin, false);
+                plugins.remove(plugin.id);
+                return plugin.name + " removed.";
+            });
         });
         body.addView(remove, ui.fill(10));
         sheet.show();
@@ -839,6 +852,18 @@ public final class ThemesPage {
 
     private interface Job { String run() throws Exception; }
 
+    private void changePlugin(String pending, Job job) {
+        if (pluginChanging) return;
+        pluginChanging = true;
+        background(pending, () -> {
+            try {
+                return job.run();
+            } finally {
+                main.post(() -> pluginChanging = false);
+            }
+        });
+    }
+
     /** Installs a plugin ZIP or a theme package/JSON and says what happened. */
     private String installAny(byte[] data) throws Exception {
         if (PluginRepository.isPlugin(data)) {
@@ -851,15 +876,19 @@ public final class ThemesPage {
 
     /** Runs an import off the main thread, then shows its result. */
     private void background(Job job) {
-        show("Importing...", false);
+        background("Importing...", job);
+    }
+
+    private void background(String pending, Job job) {
+        show(pending, false);
         new Thread(() -> {
             String result;
             boolean error = false;
             try {
                 result = job.run();
             } catch (Exception e) {
-                diagnostics.error("import", e);
-                result = "Import failed: " + e.getMessage();
+                diagnostics.error(pending, e);
+                result = "Could not complete the change: " + e.getMessage();
                 error = true;
             }
             String text = result;

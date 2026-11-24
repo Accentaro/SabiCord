@@ -3,6 +3,7 @@ package app.sabicord.plugins;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -12,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 
 import app.sabicord.bridge.Batch;
@@ -22,6 +24,7 @@ import app.sabicord.bridge.OpWriter;
 import app.sabicord.bridge.PropTable;
 import app.sabicord.bridge.Props;
 import app.sabicord.bridge.TreeSelector;
+import app.sabicord.Diagnostics;
 
 /** Applies plugin rules to the host's copy of a batch. The tree always reflects the guest's own ops. */
 public final class Rules implements OpVisitor {
@@ -66,6 +69,8 @@ public final class Rules implements OpVisitor {
     }
 
     private final NodeTree tree;
+    private final Events events;
+    private final Diagnostics diagnostics;
     private final RuleValues values;
     private final Templates templates;
     private final Motion motion = new Motion();
@@ -79,9 +84,14 @@ public final class Rules implements OpVisitor {
     private Map<Integer, List<Integer>> activeLists = new HashMap<>();
     private int nextRule;
     private BiConsumer<String, String> missing;
+    private final AtomicBoolean refreshPending = new AtomicBoolean();
+    private volatile Object host;
+    private volatile Method apply;
 
-    public Rules(NodeTree tree, PropTable props, Events events) {
+    public Rules(NodeTree tree, PropTable props, Events events, Diagnostics diagnostics) {
         this.tree = tree;
+        this.events = events;
+        this.diagnostics = diagnostics;
         values = new RuleValues(tree, props);
         for (String name : new String[] {"accessibilityActions", "accessibilityId", "longPressHaptic", "worklet",
                 "panWorklet", "panWorkletAxis", "viewMotion", "portalSlot", "on"}) omitted.add(props.id(name));
@@ -91,6 +101,33 @@ public final class Rules implements OpVisitor {
     public void apply(HostViews views) { motion.apply(views); }
 
     public void setMissingReporter(BiConsumer<String, String> report) { missing = report; }
+
+    public void bind(Object host, Method apply) {
+        if (this.host == host) return;
+        apply.setAccessible(true);
+        this.apply = apply;
+        this.host = host;
+    }
+
+    /** Reconciles live rules on the guest thread even when Phoenix is idle. */
+    public boolean refresh() {
+        Object target = host;
+        Method method = apply;
+        if (target == null || method == null) return false;
+        if (!refreshPending.compareAndSet(false, true)) return true;
+        boolean posted = events.postGuest(() -> {
+            refreshPending.set(false);
+            try {
+                byte[] empty = new byte[32];
+                empty[0] = 1;
+                method.invoke(target, empty, 1);
+            } catch (ReflectiveOperationException error) {
+                diagnostics.error("refresh UI rules", error);
+            }
+        });
+        if (!posted) refreshPending.set(false);
+        return posted;
+    }
 
     public int register(String owner, TreeSelector selector, String action, JSONObject data, JSONObject options) {
         Map<Integer, RuleValues.Value> patch = Collections.emptyMap();

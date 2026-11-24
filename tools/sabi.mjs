@@ -6,7 +6,7 @@ export async function call(method, params = {}) {
 	const key = readFileSync(new URL('../.local/dev-bridge.key', import.meta.url), 'utf8').trim()
 	const socket = createConnection({ host: '127.0.0.1', port: 38747 })
 	socket.setEncoding('utf8')
-	socket.setTimeout(2500, () => socket.destroy(new Error('Sabicord did not answer')))
+	socket.setTimeout(method === 'install' ? 12000 : 2500, () => socket.destroy(new Error('Sabicord did not answer')))
 	socket.once('connect', () => socket.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params, key }) + '\n'))
 	let answer = ''
 	for await (const chunk of socket) {

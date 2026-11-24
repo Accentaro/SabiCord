@@ -71,6 +71,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
     }
 
     private void start(XC_LoadPackage.LoadPackageParam param, File root) throws Exception {
+        boolean devBridge = new File(root, "dev-bridge.key").isFile();
         PropTable props = PropTable.find(param.appInfo.sourceDir, buildKey(param), new File(root, "prop-table.txt"),
                 param.classLoader);
         if (props == null) {
@@ -88,7 +89,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
         Perf.lap(diagnostics, "stores");
         PluginRuntime runtime = new PluginRuntime(plugins, diagnostics);
         try {
-            if (!Perf.skip("plugins")) runtime.boot();
+            if (!Perf.skip("plugins")) runtime.boot(devBridge);
         } catch (Throwable error) {
             diagnostics.error("plugins failed to boot", error);
         }
@@ -136,25 +137,22 @@ public final class Sabicord implements IXposedHookLoadPackage {
         }
         boolean messageHooks = false;
         for (PluginRepository.Plugin plugin : runtime.running()) messageHooks |= plugin.sabicord;
-        if (messageHooks) {
+        if (messageHooks || devBridge) {
             try {
                 new MessageHook(runtime, diagnostics).install(param.classLoader);
             } catch (Throwable error) {
                 diagnostics.error("message hook", error);
             }
         }
-        boolean devBridge = new File(root, "dev-bridge.key").isFile();
         if (messageHooks || devBridge) {
             tree = new NodeTree(props);
             Events events = new Events(tree, props, diagnostics);
-            rules = new Rules(tree, props, events);
+            rules = new Rules(tree, props, events, diagnostics);
             decorate = new Decorate(tree, props, diagnostics);
             runtime.setUi(tree, props, rules, events, decorate);
-            if (devBridge) new DevBridge(root, tree, props, rules, diagnostics).start();
-            if (messageHooks) {
-                chat = new app.sabicord.plugins.ChatBridge(props, diagnostics);
-                runtime.setChat(chat);
-            }
+            if (devBridge) new DevBridge(root, tree, props, rules, events, runtime, diagnostics).start();
+            chat = new app.sabicord.plugins.ChatBridge(props, diagnostics);
+            runtime.setChat(chat);
             app.sabicord.plugins.ChatBridge bridge = chat;
             try {
                 XposedHelpers.findAndHookMethod("com.discord.nativeapp.bridge.WasmRuntime", param.classLoader, "nativeDispatch",
@@ -234,6 +232,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
     private void beforeOps(XC_MethodHook.MethodHookParam call) {
         long began = Perf.enabled() ? System.nanoTime() : 0;
         try {
+            if (rules != null) rules.bind(call.thisObject, (java.lang.reflect.Method) call.method);
             Batch batch = new Batch((byte[]) call.args[0], (Integer) call.args[1]);
             // First pass: which base painted this batch, so the whole batch is themed for it.
             baseDetector.reset();

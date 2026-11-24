@@ -8,6 +8,7 @@
 | `gen-props.mjs` | Generates the public Phoenix property types from the running app's names and observed wire tags. |
 | `capture-surfaces.mjs --build=357200` | Captures the surface catalog and generates the public TypeScript selectors. |
 | `capture-surfaces.mjs --check` | Checks every surface and slot against the running app. Visit a server or DM chat, then open Discord Settings before running it. |
+| `new-plugin.mjs <folder> <id> <name>` | Creates a manifest and TypeScript entry point in a new folder. |
 
 ## Developer bridge
 
@@ -31,3 +32,11 @@ node tools/sabi.mjs diagnostics
 `tree` takes an optional numeric `root` and caps `depth` at eight. Tree and find results include property names and
 wire tags. A temporary patch expires after 15 seconds. The host restores the original properties on the next UI
 batch. To disable the bridge, remove the device key and the ADB forward, then restart Phoenix.
+
+Use `node tools/build-plugin.mjs <folder> --watch --install` to build, install and restart the plugin when its files
+change. The ZIP goes through the authenticated bridge. Sabicord restarts the plugin in QuickJS and runs its cleanup
+before loading the new bundle. Packages up to 6 MiB fit in the development request.
+
+`rule` takes `selector`, `action` (`patch`, `add` or `hide`) and optional `data`. It registers a temporary rule for
+15 seconds. `events` starts a 15-second trace and returns events from the previous window. Entries contain only a
+node ID and event name. `eval` takes a `code` string and returns the result from QuickJS.

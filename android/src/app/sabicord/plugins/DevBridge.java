@@ -4,6 +4,7 @@ import android.net.LocalServerSocket;
 import android.net.LocalSocket;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Base64;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -24,21 +25,25 @@ import app.sabicord.themes.Files;
 /** Opt-in development endpoint. Only structure and diagnostic counts leave the process. */
 public final class DevBridge {
     private static final String OWNER = "@developer";
-    private static final int REQUEST_LIMIT = 16_384;
+    private static final int REQUEST_LIMIT = 8 * 1024 * 1024;
     private static final int PATCH_TIMEOUT = 15_000;
 
     private final File root;
     private final NodeTree tree;
     private final PropTable props;
     private final Rules rules;
+    private final Events events;
+    private final PluginRuntime runtime;
     private final Diagnostics diagnostics;
     private final Handler main = new Handler(Looper.getMainLooper());
 
-    public DevBridge(File root, NodeTree tree, PropTable props, Rules rules, Diagnostics diagnostics) {
+    public DevBridge(File root, NodeTree tree, PropTable props, Rules rules, Events events, PluginRuntime runtime, Diagnostics diagnostics) {
         this.root = root;
         this.tree = tree;
         this.props = props;
         this.rules = rules;
+        this.events = events;
+        this.runtime = runtime;
         this.diagnostics = diagnostics;
     }
 
@@ -56,12 +61,15 @@ public final class DevBridge {
             if (secret.length < 32) return;
             try (LocalServerSocket server = new LocalServerSocket("sabicord-dev")) {
                 while (true) {
-                    try (LocalSocket socket = server.accept()) {
+                    LocalSocket client = server.accept();
+                    try (LocalSocket socket = client) {
                         if (!key.isFile()) return;
+                        int uid = socket.getPeerCredentials().getUid();
+                        if (uid != 0 && uid != 2000) continue;
                         socket.setSoTimeout(1500);
                         reply(socket, secret);
-                    } catch (java.net.SocketTimeoutException ignored) {
-                        // A stalled client can only occupy one request slot until the read times out.
+                    } catch (java.io.IOException ignored) {
+                        // A disconnected client leaves the next request slot available.
                     }
                 }
             }
@@ -108,11 +116,18 @@ public final class DevBridge {
                     for (NodeTree.Node node : new TreeSelector(args.opt("selector")).find(tree)) matches.put(describe(node, props));
                     return matches;
                 }
-            case "patch": {
-                int id = rules.register(OWNER, new TreeSelector(args.opt("selector")), "patch", args.getJSONObject("props"), null);
-                main.postDelayed(() -> rules.remove(OWNER, id), PATCH_TIMEOUT);
-                return new JSONObject().put("expiresInMs", PATCH_TIMEOUT);
+            case "patch":
+                return temporaryRule(args, "patch", args.getJSONObject("props"));
+            case "rule":
+                return temporaryRule(args, args.getString("action"), args.optJSONObject("data"));
+            case "events":
+                return events.trace();
+            case "eval": {
+                String value = runtime.evalDevelopment(args.getString("code"));
+                return value == null ? JSONObject.NULL : value;
             }
+            case "install":
+                return new JSONObject().put("id", runtime.installDevelopment(Base64.decode(args.getString("package"), Base64.NO_WRAP)));
             case "props":
                 synchronized (tree) {
                     JSONObject catalog = new JSONObject();
@@ -138,6 +153,16 @@ public final class DevBridge {
             default:
                 throw new IllegalArgumentException("unknown method");
         }
+    }
+
+    private JSONObject temporaryRule(JSONObject args, String action, JSONObject data) throws Exception {
+        int id = rules.register(OWNER, new TreeSelector(args.opt("selector")), action, data, null);
+        rules.refresh();
+        main.postDelayed(() -> {
+            rules.remove(OWNER, id);
+            rules.refresh();
+        }, PATCH_TIMEOUT);
+        return new JSONObject().put("expiresInMs", PATCH_TIMEOUT);
     }
 
     private JSONObject branch(NodeTree.Node node, int depth) throws Exception {

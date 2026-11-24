@@ -2,8 +2,14 @@ package app.sabicord.plugins;
 
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.lang.reflect.Method;
+import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +45,8 @@ public final class Events {
     private final int press, longPress, rowPress, indexKey, epochKey, uriKey;
     private final Map<Integer, Map<Integer, Integer>> owned = new HashMap<>();
     private final Map<Integer, Listener> listeners = new HashMap<>();
+    private final ArrayDeque<JSONObject> trace = new ArrayDeque<>();
+    private long traceUntil;
     private int nextListener;
 
     private volatile BiConsumer<Integer, String> callback;
@@ -91,12 +99,30 @@ public final class Events {
 
     public byte[] filter(byte[] frame) {
         synchronized (tree) {
-            if (owned.isEmpty() && listeners.isEmpty()) return null;
+            if (traceUntil != 0 && SystemClock.elapsedRealtime() >= traceUntil) traceUntil = 0;
+            if (owned.isEmpty() && listeners.isEmpty() && traceUntil == 0) return null;
             return DispatchFilter.filter(frame, this::drop);
         }
     }
 
+    public JSONArray trace() {
+        synchronized (tree) {
+            JSONArray result = new JSONArray(trace);
+            trace.clear();
+            traceUntil = SystemClock.elapsedRealtime() + 15_000;
+            return result;
+        }
+    }
+
     private boolean drop(int id, int event) {
+        if (traceUntil != 0) {
+            if (trace.size() >= 128) trace.removeFirst();
+            try {
+                trace.addLast(new JSONObject().put("nodeId", id).put("event", props.name(event)));
+            } catch (JSONException error) {
+                throw new IllegalStateException(error);
+            }
+        }
         Map<Integer, Integer> ownCallbacks = owned.get(id);
         BiConsumer<Integer, String> handler = callback;
         if (ownCallbacks != null) {
@@ -167,15 +193,19 @@ public final class Events {
 
     private boolean send(byte[] frame) {
         Method method = dispatch;
-        Handler thread = guest;
         long runtime = handle;
-        if (method == null || runtime == 0 || thread == null) return false;
-        return thread.post(() -> {
+        if (method == null || runtime == 0) return false;
+        return postGuest(() -> {
             try {
                 method.invoke(null, runtime, frame);
             } catch (ReflectiveOperationException error) {
                 diagnostics.error("press", error);
             }
         });
+    }
+
+    boolean postGuest(Runnable task) {
+        Handler thread = guest;
+        return thread != null && thread.post(task);
     }
 }

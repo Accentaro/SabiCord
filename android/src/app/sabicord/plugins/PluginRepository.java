@@ -21,6 +21,7 @@ import app.sabicord.themes.ThemePackage;
  * plugins are on is kept in {@code state.json}; a newly installed plugin is on.
  */
 public final class PluginRepository {
+    private static final Pattern PLUGIN_ID = Pattern.compile("[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,99}");
     /** A plugin's developer or contributor, from a manifest's {@code "Name <discord user id>"}. */
     public static final class Person {
         private static final Pattern ENTRY = Pattern.compile("^(.*?)\\s*<(\\d+)>");
@@ -126,26 +127,50 @@ public final class PluginRepository {
 
     /** Installs a plugin ZIP (replacing one with the same id) and turns it on. Call off the main thread. */
     public synchronized Plugin install(byte[] data) throws Exception {
+        return install(data, plugin -> {});
+    }
+
+    interface InstallStep {
+        void run(Plugin plugin) throws Exception;
+    }
+
+    synchronized Plugin install(byte[] data, InstallStep beforeCommit) throws Exception {
         File staging = new File(root, ".staging");
+        File previous = new File(staging, "previous");
+        if (previous.exists()) throw new IOException("plugin staging contains an unrecovered backup");
         Files.deleteTree(staging);
-        if (!staging.mkdirs()) throw new IOException("cannot create " + staging);
+        File extract = new File(staging, "extract");
+        if (!extract.mkdirs()) throw new IOException("cannot create plugin staging folder");
+        boolean keepBackup = false;
         try {
-            File content = Files.unzip(data, staging);
+            File content = Files.unzip(data, extract);
             Plugin staged = load(content);
-            if (!staged.id.matches("[a-zA-Z0-9._-]{1,100}")) throw new IOException("bad plugin id: " + staged.id);
+            if (!PLUGIN_ID.matcher(staged.id).matches()) throw new IOException("invalid plugin ID");
             if (!staged.script.isFile()) throw new IOException("the ZIP has no " + staged.script.getName());
             File target = new File(root, staged.id);
-            Files.deleteTree(target);
-            if (!content.renameTo(target)) throw new IOException("cannot install " + staged.id);
-            setEnabled(staged.id, true);
-            return load(target);
+            if (target.exists() && !target.renameTo(previous)) throw new IOException("cannot stage the existing plugin");
+            try {
+                if (!content.renameTo(target)) throw new IOException("cannot install " + staged.id);
+                Plugin installed = load(target);
+                beforeCommit.run(installed);
+                setEnabled(staged.id, true);
+                return installed;
+            } catch (Exception error) {
+                Files.deleteTree(target);
+                if (previous.exists() && !previous.renameTo(target)) {
+                    keepBackup = true;
+                    throw new IOException("cannot restore plugin from " + previous.getName(), error);
+                }
+                throw error;
+            }
         } finally {
-            Files.deleteTree(staging);
+            // Keep the backup if the filesystem could not restore the previous directory.
+            if (!keepBackup) Files.deleteTree(staging);
         }
     }
 
     public synchronized void remove(String id) throws Exception {
-        if (!id.matches("[a-zA-Z0-9._-]{1,100}")) return;
+        if (!PLUGIN_ID.matcher(id).matches()) return;
         Files.deleteTree(new File(root, id));
         Files.deleteTree(storageFile(id));
         Files.deleteTree(dataDirectory(id));
@@ -162,8 +187,20 @@ public final class PluginRepository {
     public synchronized void setEnabled(String id, boolean on) throws Exception {
         JSONObject enabled = state.optJSONObject("enabled");
         if (enabled == null) state.put("enabled", enabled = new JSONObject());
+        Object old = enabled.opt(id);
         enabled.put(id, on);
-        save();
+        try {
+            save();
+        } catch (Exception error) {
+            enabled.put(id, old);
+            throw error;
+        }
+    }
+
+    synchronized Plugin installed(String id) throws Exception {
+        if (!PLUGIN_ID.matcher(id).matches()) throw new IllegalArgumentException("invalid plugin ID");
+        File directory = new File(root, id);
+        return directory.isDirectory() ? load(directory) : null;
     }
 
     /** Where a plugin's storage lives (plugin settings and data; kept apart from its files so updates keep it). */

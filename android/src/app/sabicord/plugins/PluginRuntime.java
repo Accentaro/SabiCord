@@ -144,12 +144,12 @@ public final class PluginRuntime {
     }
 
     /** Loads every enabled plugin and runs preInit. Blocks, so registered themes are ready before Discord paints. */
-    public void boot() {
+    public void boot(boolean development) {
         List<PluginRepository.Plugin> enabled = new ArrayList<>();
         List<String> errors = new ArrayList<>();
         for (PluginRepository.Plugin plugin : repository.list(errors)) if (repository.isEnabled(plugin.id)) enabled.add(plugin);
         for (String error : errors) diagnostics.error("plugin unreadable: " + error, new IllegalStateException(error));
-        if (enabled.isEmpty()) return;
+        if (enabled.isEmpty() && !development) return;
         // On the caller's thread: during startup it holds the class loader lock that loading a library needs, so
         // loading from the plugin thread while this thread waits for it deadlocks.
         JsEngine.load();
@@ -172,6 +172,88 @@ public final class PluginRuntime {
                     + (System.currentTimeMillis() - began) + " ms");
             return null;
         }, LOAD_TIMEOUT_MS * (enabled.size() + 1));
+    }
+
+    public boolean canReload(PluginRepository.Plugin plugin) { return engine != null && rules != null && plugin.sabicord; }
+
+    public void setEnabled(PluginRepository.Plugin plugin, boolean on) throws Exception {
+        if (!canReload(plugin)) {
+            repository.setEnabled(plugin.id, on);
+            return;
+        }
+        run(() -> {
+            try {
+                if (on) loadAndStart(plugin);
+                else unload(plugin.id);
+                repository.setEnabled(plugin.id, on);
+            } catch (Exception error) {
+                restoreInstalled(plugin.id);
+                throw error;
+            } finally {
+                refreshHooks();
+            }
+            return null;
+        }, LOAD_TIMEOUT_MS + START_TIMEOUT_MS);
+    }
+
+    String installDevelopment(byte[] data) {
+        if (engine == null || rules == null) throw new IllegalStateException("development runtime unavailable");
+        return run(() -> {
+            String[] replaced = new String[1];
+            try {
+                PluginRepository.Plugin installed = repository.install(data, plugin -> {
+                    if (!plugin.sabicord) throw new IllegalArgumentException("hot reload requires a Sabicord plugin");
+                    replaced[0] = plugin.id;
+                    unload(plugin.id);
+                    loadAndStart(plugin);
+                });
+                return installed.id;
+            } catch (Exception error) {
+                if (replaced[0] != null) restoreInstalled(replaced[0]);
+                throw error;
+            } finally {
+                refreshHooks();
+            }
+        }, LOAD_TIMEOUT_MS * 2 + START_TIMEOUT_MS);
+    }
+
+    String evalDevelopment(String code) {
+        if (engine == null) throw new IllegalStateException("development runtime unavailable");
+        return run(() -> engine.eval(code, "sabicord-dev", HOOK_TIMEOUT_MS), HOOK_TIMEOUT_MS + 500);
+    }
+
+    private void unload(String id) {
+        engine.eval("__sabicord.stop(" + JSONObject.quote(id) + ")", id, START_TIMEOUT_MS);
+        running.removeIf(plugin -> plugin.id.equals(id));
+        packages.removeIf(pack -> pack.id.equals(id));
+        missingSelectors.remove(id);
+    }
+
+    private void loadAndStart(PluginRepository.Plugin plugin) throws Exception {
+        if (running.stream().anyMatch(current -> current.id.equals(plugin.id))) return;
+        engine.eval("__sabicord.load(" + JSONObject.quote(plugin.id) + ")", plugin.id, LOAD_TIMEOUT_MS);
+        running.add(plugin);
+        String groups = engine.eval("__sabicord.preInit(" + JSONObject.quote(plugin.id) + ", " + rawPalette() + ")", plugin.id, LOAD_TIMEOUT_MS);
+        if (groups != null) packages.add(packageOf(plugin, new JSONObject(groups)));
+        engine.eval("__sabicord.start(" + JSONObject.quote(plugin.id) + ")", plugin.id, START_TIMEOUT_MS);
+    }
+
+    private void restoreInstalled(String id) throws Exception {
+        unload(id);
+        PluginRepository.Plugin previous = repository.installed(id);
+        if (previous != null && repository.isEnabled(id)) loadAndStart(previous);
+    }
+
+    private void refreshHooks() {
+        messageHooks = Integer.parseInt(engine.eval("__sabicord.hooks()", "hooks", START_TIMEOUT_MS));
+        rules.refresh();
+        thread.execute(() -> {
+            try {
+                engine.eval("__sabicord.runDeferred()", "defer", 60000);
+            } catch (Throwable error) {
+                diagnostics.error("plugin deferred work", error);
+            }
+        });
     }
 
     /**

@@ -55,3 +55,9 @@ export default plugin({
 
 Import JSX components from `@sabicord/ui/components` and set `jsxImportSource` to `@sabicord/api`. A component
 with a Phoenix template uses its live styling for `ui.add` and the corresponding control on a settings page.
+
+## Development
+
+Create a plugin with `node tools/new-plugin.mjs <new folder> <plugin id> <name>`. With the emulator bridge enabled,
+run `node tools/build-plugin.mjs <folder> --watch --install` and save a source file to reload that plugin. Surface
+rules, callbacks and settings subscriptions are removed when the plugin stops. [Set up the emulator bridge](../tools/README.md#developer-bridge).
