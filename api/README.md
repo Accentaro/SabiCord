@@ -39,8 +39,9 @@ cp -R samples/surfaces .local/surface-example
 node tools/build-plugin.mjs .local/surface-example --watch --install
 ```
 
-The first build adds a star to the Guild bar and dims the You bar. Change `icon="StarIcon"` to
-`icon="SettingsIcon"` in `.local/surface-example/index.tsx` and save. The watcher prints the reload time.
+The first build adds a gear below the DM button and dims the You bar. Tap the gear to open Settings.
+Change `icon="SettingsIcon"` to `icon="StarIcon"` in `.local/surface-example/index.tsx` and save.
+The watcher prints the reload time.
 Phoenix keeps running while Sabicord disposes of the old plugin and starts the replacement.
 
 Create an empty plugin with `node tools/new-plugin.mjs my-plugin dev.example.my-plugin "My Plugin"`.
@@ -89,8 +90,10 @@ Import `GuildBar`, `YouBar`, `ChatInput`, `ChatHeader`, `Settings` and `Profile`
 | `decorate(options)` | Draw a color or image on the host view. Set `dim`, `blur` or `opacity` as needed. |
 | `on(event, handler)` | Observe a named view event. Pass `{ intercept: true }` to consume it before Phoenix handles it. |
 
-Use `.slots` for named parts. For example, `ChatInput.slots.send` targets the slot that holds Send or Record
-Voice Message. `Profile.addBadge` and `Profile.addSection` extend the signed-in user's You page. The
+Use `.slots` for named parts. Pass a slot's `.selector` as a component's `template` to clone its native layout.
+The surface sample clones `GuildBar.slots.messages` and places the copy below the DM button in the rail's
+normal layout. `ChatInput.slots.send` targets the slot that holds Send or Record Voice Message.
+`Profile.addBadge` and `Profile.addSection` extend the signed-in user's You page. The
 extension sample demonstrates both. [Extension research and scope](../docs/phoenix-internals.md#extension-api-research-on-357200).
 
 Import `Button`, `IconButton`, `Slider`, `Switch`, `TableRow`, `Tabs`, `Avatar`, `Text`, `View`, `Image` and

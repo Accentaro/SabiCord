@@ -8,6 +8,7 @@ interface Anchor {
 }
 
 export interface Surface<S extends Record<string, Anchor>> {
+	readonly selector: Readonly<Exclude<UiSelector, string>>
 	add(element: UiElement | Element, placement?: { after?: keyof S }): () => void
 	patch(props: UiProps): () => void
 	hide(): () => void
@@ -16,7 +17,7 @@ export interface Surface<S extends Record<string, Anchor>> {
 	slots: { [K in keyof S]: Surface<Record<never, Anchor>> }
 }
 
-function target(anchor: Anchor): UiSelector {
+function target(anchor: Anchor) {
 	const selector = typeof anchor.selector === 'string' ? { id: anchor.selector } : anchor.selector
 	return { ...selector, type: anchor.type }
 }
@@ -24,6 +25,7 @@ function target(anchor: Anchor): UiSelector {
 function surface<S extends Record<string, Anchor>>(anchor: Anchor, slots: S): Surface<S> {
 	const selector = target(anchor)
 	return {
+		selector: { ...selector },
 		add(element, placement) {
 			const after = placement?.after
 			if (after === undefined) return ui.add(selector, element)
