@@ -56,8 +56,13 @@ public final class Themes {
     private final Surfaces surfaces;
     private final Diagnostics diagnostics;
     private JSONObject state = new JSONObject();
-    /** The selected theme compiled for each base ({@link Stock#BASES} order). */
-    private CompiledTheme[] compiled = none();
+    /**
+     * The selected theme compiled for each base ({@link Stock#BASES} order), filled as bases are needed: a launch compiles
+     * the base the guest painted last time, not all of them.
+     */
+    private CompiledTheme[] compiled = new CompiledTheme[Stock.BASES.length];
+    private ThemeDefinition definition;
+    private Bitmap artwork;
     /** The base the guest paints with, from {@link app.sabicord.theme.BaseDetector}; Ash until a batch shows otherwise. */
     private volatile int base = Stock.baseIndex("dark");
 
@@ -81,6 +86,12 @@ public final class Themes {
         if (detected < 0 || detected == base) return false;
         base = detected;
         apply();
+        try {
+            state.put("base", Stock.BASES[detected]);
+            save();
+        } catch (Exception e) {
+            diagnostics.error("themes state not saved", e);
+        }
         return true;
     }
 
@@ -123,6 +134,8 @@ public final class Themes {
     public synchronized void load() {
         try {
             if (stateFile.isFile()) state = new JSONObject(Files.readText(stateFile));
+            int last = Stock.baseIndex(state.optString("base", ""));
+            if (last >= 0) base = last;
         } catch (Exception e) {
             diagnostics.error("themes state unreadable", e);
             state = new JSONObject();
@@ -353,35 +366,47 @@ public final class Themes {
         Files.write(stateFile, state.toString(2).getBytes(StandardCharsets.UTF_8));
     }
 
-    /** Compiles the selected theme for every base, so a base switch needs no work on the op thread. */
+    /** Reads the selected theme and compiles it for the current base; other bases are compiled when a batch needs them. */
     private void activate() {
-        CompiledTheme[] next = none();
+        definition = null;
+        artwork = null;
+        compiled = new CompiledTheme[Stock.BASES.length];
         Selection selection = selection("colors");
         if (selection != null) {
             try {
                 ThemePackage pack = repository.get(selection.pack);
-                ThemeDefinition theme = pack.theme(selection.group, selection.id);
-                Bitmap art = art(pack, theme.background);
-                for (int i = 0; i < next.length; i++) next[i] = ThemeCompiler.compile(theme, Stock.BASES[i], art);
+                definition = pack.theme(selection.group, selection.id);
+                artwork = art(pack, definition.background);
             } catch (Exception e) {
                 diagnostics.error("theme " + selection.pack + "/" + selection.group + "/" + selection.id + " failed", e);
-                next = none();
+                definition = null;
+                artwork = null;
             }
         }
-        compiled = next;
         apply();
     }
 
     private void apply() {
-        recolour.setTheme(compiled[base]);
-        surfaces.setTheme(compiled[base]);
+        CompiledTheme theme = compiledFor(base);
+        recolour.setTheme(theme);
+        surfaces.setTheme(theme);
     }
 
-    private static CompiledTheme[] none() {
-        CompiledTheme[] themes = new CompiledTheme[Stock.BASES.length];
-        java.util.Arrays.fill(themes, CompiledTheme.NONE);
-        return themes;
+    /** The selected theme for a base, compiled the first time it is asked for. */
+    private CompiledTheme compiledFor(int index) {
+        if (definition == null) return CompiledTheme.NONE;
+        if (compiled[index] == null) {
+            try {
+                compiled[index] = ThemeCompiler.compile(definition, Stock.BASES[index], artwork);
+            } catch (Exception e) {
+                diagnostics.error("theme failed for base " + Stock.BASES[index], e);
+                compiled[index] = CompiledTheme.NONE;
+            }
+        }
+        return compiled[index];
     }
+
+
 
     /** Decodes the background, scaled down to about the screen size. */
     private Bitmap art(ThemePackage pack, ThemeDefinition.Background background) {
