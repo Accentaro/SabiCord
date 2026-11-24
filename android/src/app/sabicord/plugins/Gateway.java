@@ -30,9 +30,18 @@ final class Gateway {
         }
     }
 
+    private static final class UserSnapshot {
+        final String id, json;
+
+        UserSnapshot(String id, String json) {
+            this.id = id;
+            this.json = json;
+        }
+    }
+
     private final Map<Integer, Subscription> listeners = new LinkedHashMap<>();
     private final BiConsumer<Integer, String> callback;
-    private volatile String user;
+    private volatile UserSnapshot user;
     private int next;
 
     Gateway(BiConsumer<Integer, String> callback) {
@@ -51,7 +60,15 @@ final class Gateway {
         if (listener != null && listener.plugin.equals(plugin)) listeners.remove(id);
     }
 
-    String user() { return user == null ? "null" : user; }
+    String user() {
+        UserSnapshot snapshot = user;
+        return snapshot == null ? "null" : snapshot.json;
+    }
+
+    String userId() {
+        UserSnapshot snapshot = user;
+        return snapshot == null ? null : snapshot.id;
+    }
 
     void inspect(byte[] frame) {
         if (frame == null || frame.length < 16) return;
@@ -115,7 +132,7 @@ final class Gateway {
         if (next == null || !next.has("id")) return;
         JSONObject clean = new JSONObject();
         for (String field : USER_FIELDS) if (next.has(field)) clean.put(field, next.opt(field));
-        user = clean.toString();
+        user = new UserSnapshot(next.optString("id", null), clean.toString());
     }
 
     private static void redact(Object value) {

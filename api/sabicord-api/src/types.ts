@@ -183,6 +183,7 @@ export interface Host {
 	chat: { insertText(text: string): boolean }
 	gateway: { on(event: string, handler: (data: unknown) => void): () => void }
 	user: { current(): Readonly<CurrentUser> | null }
+	stores: { guildIds(): readonly string[] }
 	navigation: { open(target: NavigationTarget): boolean }
 	commands: { register(name: string, handler: (argumentsText: string) => void): () => void }
 	toast(message: string): void

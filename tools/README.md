@@ -33,6 +33,9 @@ node tools/sabi.mjs diagnostics
 wire tags. A temporary patch expires after 15 seconds. The host restores the original properties on the next UI
 batch. To disable the bridge, remove the device key and the ADB forward, then restart Phoenix.
 
+Open a surface before checking it. Use `--only=Profile` to check the You page by itself, or to update that one
+entry in an existing catalog with the same build code.
+
 Use `node tools/build-plugin.mjs <folder> --watch --install` to build, install and restart the plugin when its files
 change. The ZIP goes through the authenticated bridge. Sabicord restarts the plugin in QuickJS and runs its cleanup
 before loading the new bundle. Packages up to 6 MiB fit in the development request.

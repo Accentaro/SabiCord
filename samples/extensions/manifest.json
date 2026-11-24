@@ -1,0 +1,9 @@
+{
+	"format": 1,
+	"id": "dev.sabicord.extensions-sample",
+	"name": "Extensions Sample",
+	"description": "Displays a badge and section on your profile and checks the local guild cache.",
+	"version": "1.0.0",
+	"dependencies": { "sabicord.api": { "version": ">=2 <3" } },
+	"dist": { "script": "index.js" }
+}

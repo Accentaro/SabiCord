@@ -102,5 +102,27 @@ export const surfaceData = {
 				"type": "view"
 			}
 		}
+	},
+	"Profile": {
+		"match": {
+			"selector": "you-root",
+			"type": "stack"
+		},
+		"slots": {
+			"badges": {
+				"selector": "you-banner-color",
+				"type": "stack"
+			},
+			"sections": {
+				"selector": {
+					"id": "you-scroll",
+					"path": [
+						0,
+						0
+					]
+				},
+				"type": "view"
+			}
+		}
 	}
 } as const

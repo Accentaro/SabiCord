@@ -29,6 +29,8 @@ Import `GuildBar`, `YouBar`, `ChatInput`, `ChatHeader` or `Settings` from `@sabi
 surface provides `add`, `patch`, `hide`, `decorate`, `on` and named `slots`. Pass a slot name as
 `{ after: slot }` to append alongside that slot in its parent. The slot also exposes the same methods directly.
 `ChatInput.slots.send` targets the action slot that holds Send or Record Voice Message.
+On the signed-in user's You page, `Profile.addBadge(element)` appends to the banner and
+`Profile.addSection(element)` appends to the scrollable content.
 
 The surface sample in `samples/surfaces` adds an icon to the Guild bar and adjusts the You bar's opacity.
 
@@ -40,6 +42,7 @@ Import these functions from `@sabicord/discord`:
 | --- | --- |
 | `gateway.on(event, handler)` | Observe an incoming Discord gateway dispatch with its JSON data. |
 | `user.current()` | Read the signed-in user's display fields after READY. |
+| `stores.guildIds()` | Read decimal guild IDs from the active account's local Phoenix cache. |
 | `navigation.open(target)` | Open `settings`, `users/<id>`, `guilds/<id>`, `channels/<guild>/<channel>` or `@favorites`. |
 | `commands.register(name, handler)` | Handle a local `/name arguments` at the composer's Send button. The handler receives the argument text. |
 | `messages.onBeforeSend(handler)` | Edit outbound message text or cancel a GIF pick before Discord handles it. |

@@ -87,7 +87,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
         // Plugins first: what their preInit registers (themes, icon, font, emoji packs) is pickable like a package.
         PluginRepository plugins = new PluginRepository(new File(root, "plugins"));
         Perf.lap(diagnostics, "stores");
-        PluginRuntime runtime = new PluginRuntime(plugins, diagnostics);
+        PluginRuntime runtime = new PluginRuntime(plugins, new File(root.getParentFile(), "store"), diagnostics);
         try {
             if (!Perf.skip("plugins")) runtime.boot(devBridge);
         } catch (Throwable error) {

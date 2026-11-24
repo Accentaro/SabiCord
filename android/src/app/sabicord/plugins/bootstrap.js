@@ -121,6 +121,7 @@
 				on: (event, handler) => registration('gateway.on', bind => ({ event, callback: bind(handler) }), 'gateway.off'),
 			},
 			user: { current: () => call('user.current') },
+			stores: { guildIds: () => call('stores.guildIds') },
 			commands: {
 				register: (name, handler) => registration('commands.register', bind => ({ name, callback: bind(handler) }), 'commands.remove'),
 			},

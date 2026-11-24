@@ -46,3 +46,10 @@ export const YouBar = surface(surfaceData.YouBar.match, surfaceData.YouBar.slots
 export const ChatInput = surface(surfaceData.ChatInput.match, surfaceData.ChatInput.slots)
 export const ChatHeader = surface(surfaceData.ChatHeader.match, surfaceData.ChatHeader.slots)
 export const Settings = surface(surfaceData.Settings.match, surfaceData.Settings.slots)
+
+const ownProfile = surface(surfaceData.Profile.match, surfaceData.Profile.slots)
+export const Profile = {
+	...ownProfile,
+	addBadge: ownProfile.slots.badges.add,
+	addSection: ownProfile.slots.sections.add,
+}

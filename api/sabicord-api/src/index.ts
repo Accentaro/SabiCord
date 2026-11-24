@@ -12,6 +12,7 @@ export const messages = host.messages
 export const chat = host.chat
 export const gateway = host.gateway
 export const user = host.user
+export const stores = host.stores
 export const navigation = host.navigation
 export const commands = host.commands
 export const toast = host.toast

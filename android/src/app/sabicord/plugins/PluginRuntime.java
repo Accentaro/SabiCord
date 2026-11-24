@@ -44,6 +44,7 @@ public final class PluginRuntime {
     private final List<PluginRepository.Plugin> running = new CopyOnWriteArrayList<>();
     private final Map<String, Set<String>> missingSelectors = new ConcurrentHashMap<>();
     private final Gateway gateway = new Gateway((id, json) -> callback(id, json, null));
+    private final CachedStores stores;
     private JsEngine engine;
     private volatile ChatBridge chat;
     private volatile Commands commands;
@@ -55,8 +56,9 @@ public final class PluginRuntime {
     private volatile Pickers pickers;
     private volatile int messageHooks;
 
-    public PluginRuntime(PluginRepository repository, Diagnostics diagnostics) {
+    public PluginRuntime(PluginRepository repository, File storeRoot, Diagnostics diagnostics) {
         this.repository = repository;
+        stores = new CachedStores(storeRoot);
         this.diagnostics = diagnostics;
     }
 
@@ -355,6 +357,8 @@ public final class PluginRuntime {
                 return null;
             case "user.current":
                 return gateway.user();
+            case "stores.guildIds":
+                return stores.guildIds(gateway.userId());
             case "commands.register":
                 return Integer.toString(commands.register(plugin.id, args.getString("name"), args.getInt("callback")));
             case "commands.remove":
