@@ -137,6 +137,11 @@ export type UiElement = {
 	sibling?: boolean
 	visible?: UiValue
 	motion?: AnimationOptions
+	control?: {
+		component: 'TableSwitchRow' | 'TableSliderRow'
+		props: Record<string, unknown>
+		onValueChange(value: never): void
+	}
 	onPress?(): void
 	onLongPress?(): void
 } & (

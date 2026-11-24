@@ -25,6 +25,8 @@ import app.sabicord.bridge.PropTable;
 import app.sabicord.bridge.Props;
 import app.sabicord.bridge.TreeSelector;
 import app.sabicord.Diagnostics;
+import app.sabicord.settings.OwnedControls;
+import app.sabicord.theme.CompiledTheme;
 
 /** Applies plugin rules to the host's copy of a batch. The tree always reflects the guest's own ops. */
 public final class Rules implements OpVisitor {
@@ -73,6 +75,7 @@ public final class Rules implements OpVisitor {
     private final Diagnostics diagnostics;
     private final RuleValues values;
     private final Templates templates;
+    private final OwnedControls controls;
     private final Motion motion = new Motion();
     private final Set<Integer> omitted = new HashSet<>();
     private final Map<Integer, Rule> rules = new LinkedHashMap<>();
@@ -95,10 +98,14 @@ public final class Rules implements OpVisitor {
         values = new RuleValues(tree, props);
         for (String name : new String[] {"accessibilityActions", "accessibilityId", "longPressHaptic", "worklet",
                 "panWorklet", "panWorkletAxis", "viewMotion", "portalSlot", "on"}) omitted.add(props.id(name));
-        templates = new Templates(tree, props, events, motion, omitted);
+        controls = new OwnedControls(events::deliver, diagnostics);
+        templates = new Templates(tree, props, events, motion, controls, omitted);
     }
 
-    public void apply(HostViews views) { motion.apply(views); }
+    public void apply(HostViews views, CompiledTheme theme) {
+        motion.apply(views);
+        controls.apply(views, theme);
+    }
 
     public void setMissingReporter(BiConsumer<String, String> report) { missing = report; }
 

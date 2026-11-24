@@ -922,7 +922,7 @@ public final class ThemesPage {
         return clip.getItemAt(0).getText().toString().trim();
     }
 
-    private static Activity activityOf(Context context) {
+    static Activity activityOf(Context context) {
         while (context instanceof ContextWrapper) {
             if (context instanceof Activity) return (Activity) context;
             context = ((ContextWrapper) context).getBaseContext();

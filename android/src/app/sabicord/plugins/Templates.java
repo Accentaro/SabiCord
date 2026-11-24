@@ -17,6 +17,7 @@ import app.sabicord.bridge.OpWriter;
 import app.sabicord.bridge.PropTable;
 import app.sabicord.bridge.Props;
 import app.sabicord.bridge.TreeSelector;
+import app.sabicord.settings.OwnedControls;
 
 /** Compiles elements and clones live guest templates into the module's node ID range. */
 final class Templates {
@@ -32,6 +33,7 @@ final class Templates {
         final Map<String, Integer> handlers = new LinkedHashMap<>();
         final RuleValues.Value required, visible;
         final Motion.Timing timing;
+        final JSONObject control;
 
         Element(JSONObject descriptor, RuleValues values) {
             type = descriptor.optString("type");
@@ -55,6 +57,7 @@ final class Templates {
             visible = descriptor.has("visible") ? values.value(descriptor.opt("visible")) : null;
             JSONObject motion = descriptor.optJSONObject("motion");
             timing = visible == null ? null : new Motion.Timing(motion == null ? new JSONObject() : motion);
+            control = descriptor.optJSONObject("control");
         }
 
         boolean ready(NodeTree.Node anchor) { return required == null || RuleValues.present(required.read(anchor, 0)); }
@@ -89,15 +92,17 @@ final class Templates {
     private final PropTable props;
     private final Events events;
     private final Motion motion;
+    private final OwnedControls controls;
     private final int semantic, label, uri, on, text;
     private final Set<Integer> omitted;
     private int nextNode = FIRST_ID;
 
-    Templates(NodeTree tree, PropTable props, Events events, Motion motion, Set<Integer> omitted) {
+    Templates(NodeTree tree, PropTable props, Events events, Motion motion, OwnedControls controls, Set<Integer> omitted) {
         this.tree = tree;
         this.props = props;
         this.events = events;
         this.motion = motion;
+        this.controls = controls;
         this.omitted = omitted;
         semantic = props.id("accessibilityId");
         label = props.id("accessibilityLabel");
@@ -139,6 +144,7 @@ final class Templates {
         for (int id : copy.ids) {
             events.release(id);
             motion.remove(id);
+            controls.remove(id);
         }
     }
 
@@ -173,7 +179,7 @@ final class Templates {
             changed[1] = true;
         }
         int id = createNode(source.type, root, source, values, copy, ops);
-        if (source.children.length != 0) {
+        if (source.children.length != 0 && (root == null || root.control == null)) {
             int[] children = new int[source.children.length];
             for (int i = 0; i < children.length; i++) {
                 children[i] = clone(tree.get(source.children[i]), copy, ops, null, changed, icon, labelText);
@@ -202,6 +208,7 @@ final class Templates {
                 copy.parts.add(part);
                 visibility(part);
             }
+            if (element.control != null) controls.register(id, element.control);
         }
         events.own(id, callbacks);
         ops.create(id, type, values);

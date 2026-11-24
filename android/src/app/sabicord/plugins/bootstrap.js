@@ -81,10 +81,14 @@
 		};
 		const rule = (selector, action, data, options) => registration('ui.rule', { selector, action, data, options }, 'ui.removeRule');
 		const serializeElement = (input, bind) => {
-			const { onPress, onLongPress, children, ...element } = input.native ?? input;
+			const { onPress, onLongPress, children, control, ...element } = input.native ?? input;
 			return {
 				...element,
 				on: { press: bind(onPress), longPress: bind(onLongPress) },
+				control: control && {
+					$: control.component,
+					props: { ...control.props, onValueChange: { $cb: bind(control.onValueChange) } },
+				},
 				children: children?.map(child => serializeElement(child, bind)),
 			};
 		};

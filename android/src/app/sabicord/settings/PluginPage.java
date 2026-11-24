@@ -173,7 +173,7 @@ final class PluginPage {
         return card;
     }
 
-    private View row(JSONObject node, JSONObject radio) {
+    View row(JSONObject node, JSONObject radio) {
         JSONObject props = node.optJSONObject("props");
         switch (node.optString("$")) {
             case "TableRow": return tableRow(props);

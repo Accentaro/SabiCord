@@ -274,7 +274,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
             }
             surfaces.apply(views);
             decorate.apply(views);
-            rules.apply(views);
+            rules.apply(views, themes.active());
             settings.bind(views);
         } catch (Throwable error) {
             diagnostics.error("after applyOps", error);

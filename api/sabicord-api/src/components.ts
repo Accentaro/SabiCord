@@ -125,6 +125,19 @@ function nativeRow(props: TableRowProps, fallback: UiSelector, replaceText = tru
 	}
 }
 
+function nativeControl(
+	component: 'TableSwitchRow' | 'TableSliderRow',
+	{ onValueChange, template, layout, ...props }: TableSwitchRowProps | TableSliderRowProps,
+	height: number,
+): UiElement {
+	if (props.icon) props.icon = getAssetByName(props.icon)
+	return {
+		...(template ? { template } : { type: 'view' as const }),
+		props: { height, ...layout },
+		control: { component, props, onValueChange },
+	}
+}
+
 /** The page: its children are stacked with space between, and it scrolls. */
 export const Page = element<PageProps>('Page')
 export const Text = element<TextProps>('Text', false, (props, children) => ({
@@ -137,7 +150,7 @@ export const TableRow = element<TableRowProps>('TableRow', true, props => native
 export const Button = TableRow
 export const IconButton = element<TableRowProps>('TableRow', true, props => nativeRow(props, 'you_bar_notifications_button', false))
 export const TableSwitchRow = element<TableSwitchRowProps>('TableSwitchRow', true, props =>
-	nativeRow({ ...props, onPress: () => props.onValueChange(!props.value) }, 'settings.row.appearance'))
+	nativeControl('TableSwitchRow', props, 60))
 export const Switch = TableSwitchRow
 /** A titled card of `TableRadioRow`s; the one whose value equals the group's is selected. */
 export const TableRadioGroup = element<TableRadioGroupProps<Value>>('TableRadioGroup', false, (props, children) => ({
@@ -158,8 +171,7 @@ export const TableRadioRow = element<TableRadioRowProps<Value>>('TableRadioRow')
 	props: TableRadioRowProps<V>,
 ) => Element
 export const TableSliderRow = element<TableSliderRowProps>('TableSliderRow', true, props =>
-	nativeRow({ ...props, onPress: () => props.onValueChange(Math.min(props.max ?? 1, props.value + (props.step ?? 0.1))) },
-		'settings.row.appearance'))
+	nativeControl('TableSliderRow', props, 90))
 export const Slider = TableSliderRow
 export const Swatch = element<SwatchProps>('Swatch')
 export const Thumbnail = element<ThumbnailProps>('Thumbnail')

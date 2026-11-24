@@ -1,90 +1,130 @@
-# api
+# Sabicord 2.0 author guide
 
-Public contracts for plugin and theme authors: TypeScript types and reference docs. Versioned; a breaking change
-bumps the major version. Plugins import only from here, never from host internals.
+Sabicord plugins are TypeScript bundles for Discord Phoenix on Android. Use `@sabicord/api` for plugin setup
+and settings, `@sabicord/ui` for UI, and `@sabicord/discord` for client actions and events. The surface catalog
+was captured on Phoenix build 357200.
 
-## Primitive UI
+## Build and reload the sample
 
-`ui.find(semanticId)` returns the IDs, types, parents and property tags of matching guest nodes.
-`ui.patch(semanticId, props)` overrides scalar properties. `ui.hide(semanticId)` leaves a child out of the host's
-view of its parent. `ui.add(semanticId, element)` appends a node. With `clone: true`, it appends a styled copy
-of the target to its parent. `ui.on(semanticId, event, handler)` observes a named event and gives the handler its
-node ID. Pass `{ intercept: true }` as the fourth argument to suppress delivery to Phoenix.
+Run the commands from the Sabicord checkout in Git Bash. Use Node.js, ADB on your PATH, and the rooted
+`valence35` emulator with the signed Sabicord build running as `emulator-5554`.
 
-Registrations return a removal function. Rules can be registered before their target screen opens and take effect
-on a Phoenix UI batch.
+```sh
+npm ci --prefix tools
+node tools/build-plugin.mjs samples/surfaces
+```
 
-Use `{ id, parents, path }` to target a node relative to a semantic ID. `path` holds zero-based child indexes.
-A node descriptor can build children or clone a live subtree with `template: selector`. Properties can use a
-live image URI reference or test whether a text input is empty. `animate(visible, timing)` applies a fade and
-scale transition to an owned node. `ui.decorate(selector, { color, image, dim, blur })` applies a host-side
-background layer. Pass the path returned by `ui.pickImage` for an image.
+The build writes `build/plugins/dev.sabicord.surface-sample.zip`. You can import a bundle from Settings >
+Sabicord > Plugins. For live reload, set up the emulator's development bridge once.
 
-`PhoenixProps` lists properties from the running build and the types of their observed wire values. Regenerate it
-with `node tools/gen-props.mjs` after visiting the relevant screens with the developer bridge enabled.
+```sh
+export MSYS_NO_PATHCONV=1
+adb -s emulator-5554 root
+adb -s emulator-5554 wait-for-device
+mkdir -p .local
+test -f .local/dev-bridge.key || node -e "require('node:fs').writeFileSync('.local/dev-bridge.key',require('node:crypto').randomBytes(32).toString('hex'))"
+adb -s emulator-5554 push .local/dev-bridge.key /data/local/tmp/sabicord-dev.key
+adb -s emulator-5554 shell 'set -e; dir=/data/user/0/com.discord.phoenix/files/sabicord; umask 077; cat /data/local/tmp/sabicord-dev.key > "$dir/dev-bridge.key"; chown "$(stat -c %u:%g "$dir")" "$dir/dev-bridge.key"; chmod 600 "$dir/dev-bridge.key"; restorecon "$dir/dev-bridge.key"; rm /data/local/tmp/sabicord-dev.key'
+adb -s emulator-5554 forward --no-rebind tcp:38747 localabstract:sabicord-dev
+adb -s emulator-5554 shell am force-stop com.discord.phoenix
+adb -s emulator-5554 shell am start -n com.discord.phoenix/com.discord.nativeapp.MainActivity
+node tools/sabi.mjs diagnostics
+```
 
-## Surfaces
+If `adb forward --list` already shows that emulator and mapping, reuse it. Allow Phoenix to finish loading,
+then start the watcher.
 
-Import `GuildBar`, `YouBar`, `ChatInput`, `ChatHeader` or `Settings` from `@sabicord/ui/surfaces`. Each
-surface provides `add`, `patch`, `hide`, `decorate`, `on` and named `slots`. Pass a slot name as
-`{ after: slot }` to append alongside that slot in its parent. The slot also exposes the same methods directly.
-`ChatInput.slots.send` targets the action slot that holds Send or Record Voice Message.
-On the signed-in user's You page, `Profile.addBadge(element)` appends to the banner and
-`Profile.addSection(element)` appends to the scrollable content.
+```sh
+cp -R samples/surfaces .local/surface-example
+node tools/build-plugin.mjs .local/surface-example --watch --install
+```
 
-The surface sample in `samples/surfaces` adds an icon to the Guild bar and adjusts the You bar's opacity.
+The first build adds a star to the Guild bar and dims the You bar. Change `icon="StarIcon"` to
+`icon="SettingsIcon"` in `.local/surface-example/index.tsx` and save. The watcher prints the reload time.
+Phoenix keeps running while Sabicord disposes of the old plugin and starts the replacement.
 
-## Discord APIs
-
-Import these functions from `@sabicord/discord`:
-
-| API | Purpose |
-| --- | --- |
-| `gateway.on(event, handler)` | Observe an incoming Discord gateway dispatch with its JSON data. |
-| `user.current()` | Read the signed-in user's display fields after READY. |
-| `stores.guildIds()` | Read decimal guild IDs from the active account's local Phoenix cache. |
-| `navigation.open(target)` | Open `settings`, `users/<id>`, `guilds/<id>`, `channels/<guild>/<channel>` or `@favorites`. |
-| `commands.register(name, handler)` | Handle a local `/name arguments` at the composer's Send button. The handler receives the argument text. |
-| `messages.onBeforeSend(handler)` | Edit outbound message text or cancel a GIF pick before Discord handles it. |
-| `chat.insertText(text)` | Insert at the composer cursor. |
-| `toast(text)` | Show a short notification. |
-| `clipboard.readText()` and `clipboard.writeText(text)` | Read or write foreground clipboard text. |
+Create an empty plugin with `node tools/new-plugin.mjs my-plugin dev.example.my-plugin "My Plugin"`.
+For TypeScript in an editor, point your project at the packages under `api/` and set
+`jsxImportSource` to `@sabicord/api`.
 
 ## Plugin settings
 
-Declare fields once with `definePluginSettings`. The declaration supplies saved defaults, typed values and a
-host-side settings page. A plugin can provide `SettingsComponent` to render the same values with a custom layout.
-`setSettings` saves a patch. `onSettingsChange` subscribes to changes and is cleaned up with the plugin.
+Declare settings once. `definePluginSettings` gives the plugin typed values, saves changes, and renders a
+default page. The fields support switches, sliders, choices, and values kept for a custom page. A
+`SettingsComponent` can render the same settings with a custom layout and save them through `setSettings`.
 
 ```ts
-import { definePluginSettings, log, plugin } from '@sabicord/api'
+import { definePluginSettings, plugin } from '@sabicord/api'
+import { YouBar } from '@sabicord/ui/surfaces'
 
 export default plugin({
-	settings: definePluginSettings({
-		showShortcut: { type: 'switch', label: 'Show shortcut', default: true },
-	}),
-	start({ settings, onSettingsChange }) {
-		const refresh = () => log(`Shortcut enabled: ${settings.showShortcut}`)
-		refresh()
-		onSettingsChange(refresh)
-	},
+  settings: definePluginSettings({
+    dimYouBar: { type: 'switch', label: 'Dim the You bar', default: true },
+  }),
+  start({ settings, onSettingsChange }) {
+    let remove: (() => void) | undefined
+    const apply = () => {
+      remove?.()
+      remove = settings.dimYouBar ? YouBar.patch({ opacity: 0.8 }) : undefined
+    }
+    apply()
+    onSettingsChange(apply)
+  },
 })
 ```
 
-Import JSX components from `@sabicord/ui/components` and set `jsxImportSource` to `@sabicord/api`. A component
-with a Phoenix template uses its live styling for `ui.add` and the corresponding control on a settings page.
+UI rules, event callbacks and settings subscriptions return a disposer. Sabicord runs the remaining
+disposers when the plugin stops. Use `cleanup(fn)` for resources the plugin manages directly.
 
-## Development
+## Surfaces and components
 
-Create a plugin with `node tools/new-plugin.mjs <new folder> <plugin id> <name>`. With the emulator bridge enabled,
-run `node tools/build-plugin.mjs <folder> --watch --install` and save a source file to reload that plugin. Surface
-rules, callbacks and settings subscriptions are removed when the plugin stops. [Set up the emulator bridge](../tools/README.md#developer-bridge).
+Import `GuildBar`, `YouBar`, `ChatInput`, `ChatHeader`, `Settings` and `Profile` from
+`@sabicord/ui/surfaces`. Each surface and slot supports these methods.
 
-## Theme surfaces
+| Method | Use |
+| --- | --- |
+| `add(element, { after })` | Append an element. Pass a slot name to append beside that slot at the end of its parent's children. |
+| `patch(props)` | Apply a property override. `PhoenixProps` contains the supported names and observed wire types. |
+| `hide()` | Hide the target in the host's view of its parent. |
+| `decorate(options)` | Draw a color or image on the host view. Set `dim`, `blur` or `opacity` as needed. |
+| `on(event, handler)` | Observe a named view event. Pass `{ intercept: true }` to consume it before Phoenix handles it. |
 
-Theme packages and single-file Sabicord themes can specify surface styles in `surfaces`. Color fields accept a
-hex color, an integer color or a token resolved on the active base. A decoration can use a color or an image
-inside the package, with optional opacity, dimming and blur.
+Use `.slots` for named parts. For example, `ChatInput.slots.send` targets the slot that holds Send or Record
+Voice Message. `Profile.addBadge` and `Profile.addSection` extend the signed-in user's You page. The
+extension sample demonstrates both. [Extension research and scope](../docs/phoenix-internals.md#extension-api-research-on-357200).
+
+Import `Button`, `IconButton`, `Slider`, `Switch`, `TableRow`, `Tabs`, `Avatar`, `Text`, `View`, `Image` and
+`Stack` from `@sabicord/ui/components`. Use the same JSX on custom settings pages and on surfaces.
+Rows and buttons can clone live templates. Switches and sliders use Sabicord's themed controls.
+The `Design` aliases support Valenced-style settings imports. Use `Animation` and `animate` from
+`@sabicord/ui/motion` to transition the visibility of an owned node.
+
+For a surface without a named entry, `ui.find`, `ui.add`, `ui.patch`, `ui.hide`, `ui.decorate` and `ui.on`
+accept a semantic ID or a relative selector with `id`, `parents` and a zero-based child `path`.
+Register a rule before its screen opens and let Phoenix apply it when the target appears.
+
+## Discord APIs
+
+Import the client APIs from `@sabicord/discord`.
+
+| API | Use |
+| --- | --- |
+| `gateway.on(event, handler)` | Observe the JSON data of an incoming gateway dispatch. |
+| `user.current()` | Read the signed-in user's display fields after READY. |
+| `stores.guildIds()` | Read decimal guild IDs from the active account's local Phoenix cache. |
+| `navigation.open(target)` | Open `settings`, `users/<id>`, `guilds/<id>`, `channels/<guild>/<channel>` or `@favorites`. |
+| `commands.register(name, handler)` | Handle a local `/name arguments` at the composer's Send button. |
+| `messages.onBeforeSend(handler)` | Change outgoing text or cancel a GIF pick. |
+| `chat.insertText(text)` | Insert text at the composer cursor. |
+| `toast(text)` | Show a short notification. |
+| `clipboard.readText()` and `clipboard.writeText(text)` | Read or write foreground clipboard text. |
+
+## Theme styles
+
+Themes can declare surface styles without a runtime script. Import
+[`themes/surface-example.json`](../themes/surface-example.json) in Settings > Sabicord > Customization > Colors.
+Set `surfaces.ChatInput.decorate.image` to a path inside a ZIP theme package to use an image. Color fields
+accept hex colors, integer colors and names from the active base's palette.
 
 ```json
 {
@@ -95,6 +135,17 @@ inside the package, with optional opacity, dimming and blur.
 }
 ```
 
-Set `background.areas` to opt `serverlist`, `chat` or `settings` into shared artwork. Use
-`background.surfaces` to add or exclude named surfaces from that placement. See the
-[script-free theme example](../themes/surface-example.json).
+Opt `serverlist`, `chat` or `settings` into shared artwork with `background.areas`. Use `background.surfaces`
+to add or exclude named surfaces. A theme authored with `@sabicord/themes-api` can use the same declarations.
+Build it into a static package with `node tools/theme-pack.mjs my-theme`.
+
+## Inspect the running build
+
+- `node tools/sabi.mjs tree '{"depth":2}'` lists nodes and property tags. Pass a numeric `root` for a subtree.
+- `node tools/sabi.mjs find '{"selector":"composer"}'` finds the composer by semantic ID.
+- `node tools/sabi.mjs diagnostics` reports parser and error counts.
+- `node tools/gen-props.mjs` regenerates the property declarations after you visit the screens under test.
+- `node tools/capture-surfaces.mjs --check` checks the catalog against the running build. Open the surfaces
+  under test first. Pass `--only=Profile` to check the You page independently.
+
+The bridge also provides temporary rules, event tracing and QuickJS evaluation. [Developer tools reference](../tools/README.md).

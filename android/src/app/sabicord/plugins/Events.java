@@ -68,6 +68,11 @@ public final class Events {
 
     public void setCallback(BiConsumer<Integer, String> callback) { this.callback = callback; }
 
+    void deliver(int id, String value) {
+        BiConsumer<Integer, String> handler = callback;
+        if (handler != null) handler.accept(id, value);
+    }
+
     public void sawDispatch(long handle, Method method) {
         this.handle = handle;
         dispatch = method;
