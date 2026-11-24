@@ -32,22 +32,42 @@ export interface DiscordColors {
 	raw: Record<string, string>
 }
 
-/** Areas Valenced can scope a background to. Accepted for compatibility; Phoenix paints the base surfaces. */
+/** Areas Valenced can scope a background to. Phoenix supports serverlist, chat and settings placement. */
 export type BackgroundArea = 'serverlist' | 'chat' | 'settings' | 'actionsheet'
 
 export interface BackgroundPlacement {
-	/** Accepted for compatibility; not used on Phoenix yet. */
+	/** Opt areas into a scoped background. */
 	areas?: Partial<Record<BackgroundArea, boolean>>
-	/** Accepted for compatibility; not used on Phoenix yet. */
-	surfaces?: Record<string, boolean>
+	/** Enable or exclude named surfaces after applying the area placement. */
+	surfaces?: Partial<Record<import('./surfaces').ThemeSurfaceName, boolean>>
 }
+
+export type { ThemeSurfaceName } from './surfaces'
+export type ThemeSurfaceColor = string | number
+
+export type ThemeSurfaceStyles = Partial<Record<import('./surfaces').ThemeSurfaceName, {
+	background?: ThemeSurfaceColor
+	color?: ThemeSurfaceColor
+	borderColor?: ThemeSurfaceColor
+	borderWidth?: number
+	radius?: number
+	opacity?: number
+	decorate?: {
+		/** Path inside the theme package. */
+		image?: string
+		color?: ThemeSurfaceColor
+		dim?: number
+		blur?: number
+		opacity?: number
+	}
+}>>
 
 export interface ThemeBackground extends BackgroundPlacement {
 	/** Image path relative to the plugin, or an `http(s)` URL (downloaded when the package is installed). */
 	path: string
 	/** Image opacity from 0 to 1. @default 1 */
 	opacity?: number
-	/** Not applied on Phoenix yet. @default 0 */
+	/** @default 0 */
 	blur?: number
 	/** Opacity of surfaces over the image, from 0 to 1. @default 0.7 */
 	dimming?: number
@@ -60,6 +80,7 @@ export interface ThemeDefinition {
 	getColors(discord: DiscordColors): ThemeColors
 	/** Image behind the app's base surfaces. */
 	background?: ThemeBackground
+	surfaces?: ThemeSurfaceStyles
 }
 
 export interface FontVariant {
@@ -127,6 +148,7 @@ export interface SabicordTheme {
 	authors?: (string | { name: string; id?: string })[]
 	colors: ThemeColors
 	background?: PackageThemeBackground
+	surfaces?: ThemeSurfaceStyles
 	/**
 	 * Phoenix-only rows for colours no token explains. Phoenix receives resolved colours, so a theme maps Discord's
 	 * stock colours to its own. Sabicord derives that from `colors`; these rows win over it.
@@ -139,14 +161,14 @@ export interface SabicordTheme {
 	}
 }
 
-export interface PackageThemeBackground {
+export interface PackageThemeBackground extends BackgroundPlacement {
 	/** `https://` or `data:` URL, or a path inside the package. Web images are downloaded at install time. */
 	url: string
 	/** @default 1 */
 	opacity?: number
 	/** @default 0.7 */
 	dimming?: number
-	/** Not applied yet. @default 0 */
+	/** @default 0 */
 	blur?: number
 }
 

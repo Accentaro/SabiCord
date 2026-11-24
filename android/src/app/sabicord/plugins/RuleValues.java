@@ -16,6 +16,11 @@ import app.sabicord.bridge.TreeSelector;
 
 /** Resolves declarative values from the guest tree before encoding host props. */
 final class RuleValues {
+    private static final class ColorValue {
+        final long argb;
+
+        ColorValue(long argb) { this.argb = argb; }
+    }
     interface Value {
         Object read(NodeTree.Node node, int key);
     }
@@ -57,6 +62,10 @@ final class RuleValues {
         }
         if (!(input instanceof JSONObject)) throw new IllegalArgumentException("invalid UI value");
         JSONObject object = (JSONObject) input;
+        if (object.has("$argb")) {
+            ColorValue color = new ColorValue(object.optLong("$argb") & 0xffffffffL);
+            return (node, key) -> color;
+        }
         if (object.has("from")) return reference(object);
         if (object.has("when")) {
             Value test = value(object.opt("when"));
@@ -131,6 +140,10 @@ final class RuleValues {
             if (value == JSONObject.NULL) values.set(key, null);
             else if (value instanceof String) values.setString(key, (String) value);
             else if (value instanceof Boolean) values.setBoolean(key, (Boolean) value);
+            else if (value instanceof ColorValue) {
+                long color = ((ColorValue) value).argb;
+                values.setInteger(key, color, color >>> 24 == 255 ? 4 : 3);
+            }
             else if (value instanceof List<?>) {
                 List<?> rect = (List<?>) value;
                 values.setRect(key, (Float) rect.get(0), (Float) rect.get(1), (Float) rect.get(2), (Float) rect.get(3));

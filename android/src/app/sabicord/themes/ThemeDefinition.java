@@ -27,13 +27,24 @@ public final class ThemeDefinition {
         /** Alpha of the surfaces over the image (Valenced's {@code dimming}); null keeps each surface's own alpha. */
         public final Double dimming;
         public final double blur;
+        public final JSONObject areas, surfaces;
 
         public Background(String source, double opacity, Double dimming, double blur) {
+            this(source, opacity, dimming, blur, null, null);
+        }
+
+        Background(String source, double opacity, Double dimming, double blur, JSONObject areas, JSONObject surfaces) {
             this.source = source;
             this.opacity = opacity;
             this.dimming = dimming;
             this.blur = blur;
+            this.areas = areas;
+            this.surfaces = surfaces;
         }
+
+        public boolean scoped() { return (areas != null && areas.length() > 0) || (surfaces != null && surfaces.length() > 0); }
+
+        Background withSource(String source) { return new Background(source, opacity, dimming, blur, areas, surfaces); }
     }
 
     public final String name;
@@ -47,10 +58,17 @@ public final class ThemeDefinition {
     public final Map<Long, Long> phoenixColors;
     /** Per role ("bg", "fg", "border"): stock colour to theme colour. Wins over everything else. */
     public final Map<String, Map<Long, Long>> phoenixRoles;
+    public final JSONObject surfaceRules;
 
     public ThemeDefinition(String name, String description, List<String> authors,
                            Map<String, Map<String, Long>> semantic, Map<String, Long> raw, Background background,
                            Map<Long, Long> phoenixColors, Map<String, Map<Long, Long>> phoenixRoles) {
+        this(name, description, authors, semantic, raw, background, phoenixColors, phoenixRoles, null);
+    }
+
+    private ThemeDefinition(String name, String description, List<String> authors,
+                            Map<String, Map<String, Long>> semantic, Map<String, Long> raw, Background background,
+                            Map<Long, Long> phoenixColors, Map<String, Map<Long, Long>> phoenixRoles, JSONObject surfaceRules) {
         this.name = name;
         this.description = description;
         this.authors = Collections.unmodifiableList(authors);
@@ -59,10 +77,11 @@ public final class ThemeDefinition {
         this.background = background;
         this.phoenixColors = phoenixColors;
         this.phoenixRoles = phoenixRoles;
+        this.surfaceRules = surfaceRules;
     }
 
     public ThemeDefinition withBackground(Background background) {
-        return new ThemeDefinition(name, description, authors, semantic, raw, background, phoenixColors, phoenixRoles);
+        return new ThemeDefinition(name, description, authors, semantic, raw, background, phoenixColors, phoenixRoles, surfaceRules);
     }
 
     // ---- Sabicord JSON --------------------------------------------------------------------------------------------
@@ -97,7 +116,7 @@ public final class ThemeDefinition {
         }
         return new ThemeDefinition(json.optString("name", "Untitled theme"), json.optString("description", ""),
                 authors(json.opt("authors")), semantic, raw, background(json.optJSONObject("background"), 0.7),
-                phoenixColors, phoenixRoles);
+                phoenixColors, phoenixRoles, json.optJSONObject("surfaces"));
     }
 
     public JSONObject toJson() throws JSONException {
@@ -114,6 +133,8 @@ public final class ThemeDefinition {
             JSONObject bg = new JSONObject().put("url", background.source).put("opacity", background.opacity);
             if (background.dimming != null) bg.put("dimming", background.dimming);
             if (background.blur > 0) bg.put("blur", background.blur);
+            if (background.areas != null) bg.put("areas", background.areas);
+            if (background.surfaces != null) bg.put("surfaces", background.surfaces);
             json.put("background", bg);
         }
         if (!phoenixColors.isEmpty() || !phoenixRoles.isEmpty()) {
@@ -123,6 +144,7 @@ public final class ThemeDefinition {
             }
             json.put("phoenix", new JSONObject().put("colors", pairJson(phoenixColors)).put("roles", roles));
         }
+        if (surfaceRules != null) json.put("surfaces", surfaceRules);
         return json;
     }
 
@@ -149,7 +171,8 @@ public final class ThemeDefinition {
         if (source.isEmpty()) return null;
         double opacity = json.has("opacity") ? json.optDouble("opacity", 1) : json.optDouble("alpha", 1);
         Double dimming = json.has("dimming") ? json.optDouble("dimming") : defaultDimming;
-        return new Background(source, opacity, dimming, json.optDouble("blur", 0));
+        return new Background(source, opacity, dimming, json.optDouble("blur", 0),
+                json.optJSONObject("areas"), json.optJSONObject("surfaces"));
     }
 
     static Map<String, Long> colourMap(JSONObject json) {

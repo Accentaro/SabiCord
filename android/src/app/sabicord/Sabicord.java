@@ -28,6 +28,7 @@ import app.sabicord.theme.BaseDetector;
 import app.sabicord.theme.ChatColors;
 import app.sabicord.theme.Recolour;
 import app.sabicord.theme.Surfaces;
+import app.sabicord.theme.ThemeSurfaceRules;
 import app.sabicord.themes.Themes;
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
@@ -83,11 +84,17 @@ public final class Sabicord implements IXposedHookLoadPackage {
         surfaces = new Surfaces(props);
         recolour = new Recolour(props, diagnostics);
         baseDetector = new BaseDetector(props);
-        themes = new Themes(new File(root, "themes"), recolour, surfaces, diagnostics);
+        tree = new NodeTree(props);
+        Events events = new Events(tree, props, diagnostics);
+        rules = new Rules(tree, props, events, diagnostics);
+        decorate = new Decorate(tree, props, diagnostics);
+        themes = new Themes(new File(root, "themes"), recolour, surfaces,
+                new ThemeSurfaceRules(rules, decorate, diagnostics), diagnostics);
         // Plugins first: what their preInit registers (themes, icon, font, emoji packs) is pickable like a package.
         PluginRepository plugins = new PluginRepository(new File(root, "plugins"));
         Perf.lap(diagnostics, "stores");
         PluginRuntime runtime = new PluginRuntime(plugins, new File(root.getParentFile(), "store"), diagnostics);
+        runtime.setUi(tree, props, rules, events, decorate);
         try {
             if (!Perf.skip("plugins")) runtime.boot(devBridge);
         } catch (Throwable error) {
@@ -145,14 +152,11 @@ public final class Sabicord implements IXposedHookLoadPackage {
             }
         }
         if (messageHooks || devBridge) {
-            tree = new NodeTree(props);
-            Events events = new Events(tree, props, diagnostics);
-            rules = new Rules(tree, props, events, diagnostics);
-            decorate = new Decorate(tree, props, diagnostics);
-            runtime.setUi(tree, props, rules, events, decorate);
             if (devBridge) new DevBridge(root, tree, props, rules, events, runtime, diagnostics).start();
             chat = new app.sabicord.plugins.ChatBridge(tree, props, diagnostics);
             runtime.setChat(chat);
+        }
+        if (chat != null || !Perf.skip("theme")) {
             app.sabicord.plugins.ChatBridge bridge = chat;
             try {
                 XposedHelpers.findAndHookMethod("com.discord.nativeapp.bridge.WasmRuntime", param.classLoader, "nativeDispatch",
@@ -160,6 +164,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
                             @Override
                             protected void beforeHookedMethod(MethodHookParam call) {
                                 events.sawDispatch((Long) call.args[0], (java.lang.reflect.Method) call.method);
+                                if (bridge == null) return;
                                 try {
                                     byte[] frame = (byte[]) call.args[1];
                                     runtime.inspectGateway(frame);
@@ -195,10 +200,8 @@ public final class Sabicord implements IXposedHookLoadPackage {
         walkers.add(avatars);
         walkers.add(recolour);
         walkers.add(settings);
-        if (tree != null) {
-            walkers.add(tree);
-            walkers.add(rules);
-        }
+        walkers.add(tree);
+        walkers.add(rules);
         visitors = walkers.toArray(new OpVisitor[0]);
         Perf.lap(diagnostics, "rest of start");
         diagnostics.info("started: " + props.size() + " props, theme " + themes.activeName());
@@ -234,7 +237,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
     private void beforeOps(XC_MethodHook.MethodHookParam call) {
         long began = Perf.enabled() ? System.nanoTime() : 0;
         try {
-            if (rules != null) rules.bind(call.thisObject, (java.lang.reflect.Method) call.method);
+            rules.bind(call.thisObject, (java.lang.reflect.Method) call.method);
             Batch batch = new Batch((byte[]) call.args[0], (Integer) call.args[1]);
             // First pass: which base painted this batch, so the whole batch is themed for it.
             baseDetector.reset();
@@ -246,8 +249,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
             if (themes.setBase(baseDetector.winner())) {
                 diagnostics.info("base " + themes.baseName() + " (" + baseDetector.describe() + ")");
             }
-            if (tree == null) stopped = OpWalker.walk(batch, visitors);
-            else synchronized (tree) {
+            synchronized (tree) {
                 stopped = OpWalker.walk(batch, visitors);
             }
             if (stopped != null) {
@@ -271,8 +273,8 @@ public final class Sabicord implements IXposedHookLoadPackage {
                 if (chat != null) chat.setViews(views);
             }
             surfaces.apply(views);
-            if (decorate != null) decorate.apply(views);
-            if (rules != null) rules.apply(views);
+            decorate.apply(views);
+            rules.apply(views);
             settings.bind(views);
         } catch (Throwable error) {
             diagnostics.error("after applyOps", error);

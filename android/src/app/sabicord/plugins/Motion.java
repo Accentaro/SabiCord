@@ -73,13 +73,16 @@ final class Motion {
         refresh();
     };
     private volatile HostViews views;
+    private volatile boolean removed;
 
     void set(int id, boolean visible, Timing timing) {
         Target last = targets.get(id);
         if (last == null || last.visible != visible) targets.put(id, new Target(visible, timing));
     }
 
-    void remove(int id) { targets.remove(id); }
+    void remove(int id) {
+        if (targets.remove(id) != null) removed = true;
+    }
 
     void shift(int id, float offset, Timing timing) {
         if (timing.duration != 0 && offset != 0) shifts.put(id, new Shift(offset, timing));
@@ -87,6 +90,7 @@ final class Motion {
 
     void apply(HostViews hostViews) {
         views = hostViews;
+        if (!removed && targets.isEmpty() && shifts.isEmpty()) return;
         if (Looper.myLooper() == Looper.getMainLooper()) refresh();
         else if (pending.compareAndSet(false, true)) main.post(update);
     }
@@ -94,6 +98,7 @@ final class Motion {
     private void refresh() {
         HostViews hostViews = views;
         if (hostViews == null) return;
+        removed = false;
         shifts.forEach((id, shift) -> {
             if (!shifts.remove(id, shift)) return;
             View view = hostViews.get(id);

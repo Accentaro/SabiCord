@@ -113,11 +113,20 @@ for (const [groupId, g] of Object.entries(groups)) {
 			colors: theme.getColors({ raw: { ...tokens.raw } }),
 		}
 		if (theme.background) {
-			const { path, opacity, dimming, blur } = theme.background
-			json.background = { url: path.startsWith('http') ? path : asset(path), opacity: opacity ?? 1, dimming: dimming ?? 0.7, blur: blur ?? 0 }
+			const { path, opacity, dimming, blur, areas, surfaces } = theme.background
+			json.background = {
+				url: path.startsWith('http') ? path : asset(path),
+				opacity: opacity ?? 1, dimming: dimming ?? 0.7, blur: blur ?? 0, areas, surfaces,
+			}
 		}
 		const extra = phoenix[`${groupId}/${themeId}`]
-		if (extra) json.phoenix = extra
+		const { surfaces, ...colors } = extra ?? {}
+		if (Object.keys(colors).length) json.phoenix = colors
+		if (theme.surfaces || surfaces) {
+			json.surfaces = Object.fromEntries(Object.entries({ ...theme.surfaces, ...surfaces }).map(([name, style]) => [
+				name, style.decorate?.image ? { ...style, decorate: { ...style.decorate, image: asset(style.decorate.image) } } : style,
+			]))
+		}
 		const path = `themes/${groupId}/${themeId}.json`
 		files.set(path, Buffer.from(JSON.stringify(json, null, '\t')))
 		themes[themeId] = path

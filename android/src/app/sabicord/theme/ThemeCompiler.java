@@ -61,6 +61,8 @@ public final class ThemeCompiler {
             if (forRole == null) roleVotes.put(roleOf(token), forRole = new HashMap<>());
             vote(forRole, from, to);
         }
+        // Explicit semantic colors can also be used by surface styles when Phoenix has no stock entry.
+        themeTokens.forEach(tokens::putIfAbsent);
 
         Map<Long, Long> colours = new HashMap<>();
         for (Map.Entry<Long, Map<Long, Integer>> entry : votes.entrySet()) {
@@ -110,7 +112,8 @@ public final class ThemeCompiler {
                 if (fills != null && fills.containsKey(stockColour)) fills.put(stockColour, seeThrough);
             }
         }
-        return new CompiledTheme(colours, roles, tokens, surfaces, art, opacity, dimming);
+        return new CompiledTheme(colours, roles, tokens, surfaces, art, opacity, dimming,
+                ThemeSurfaceRules.compile(theme.surfaceRules, tokens));
     }
 
     private static void vote(Map<Long, Map<Long, Integer>> votes, long from, long to) {

@@ -26,12 +26,19 @@ import app.sabicord.bridge.TreeSelector;
 public final class Decorate {
     static final class Style {
         final Integer color;
-        final float dim, blur;
+        final float dim, blur, opacity, radius;
 
         Style(JSONObject options) {
-            color = options.has("color") ? options.optInt("color") : null;
-            dim = unit(options.optDouble("dim", 0));
-            blur = (float) Math.max(0, Math.min(40, options.optDouble("blur", 0)));
+            this(options.has("color") ? options.optInt("color") : null, options.optDouble("dim", 0),
+                    options.optDouble("blur", 0), options.optDouble("opacity", 1), (float) options.optDouble("radius"));
+        }
+
+        Style(Integer color, double dim, double blur, double opacity, float radius) {
+            this.color = color;
+            this.dim = unit(dim);
+            this.blur = (float) Math.max(0, Math.min(40, blur));
+            this.opacity = unit(opacity);
+            this.radius = radius;
         }
 
         private static float unit(double value) { return (float) Math.max(0, Math.min(1, value)); }
@@ -111,12 +118,7 @@ public final class Decorate {
 
     public int add(String owner, TreeSelector selector, JSONObject options, File image) {
         Layer layer = new Layer(owner, selector, new Style(options), image == null);
-        int id;
-        synchronized (tree) {
-            id = ++nextId;
-            layers.put(id, layer);
-            active = true;
-        }
+        int id = register(layer);
         if (image == null) requestRedraw();
         else images.execute(() -> {
             try {
@@ -128,6 +130,27 @@ public final class Decorate {
             }
         });
         return id;
+    }
+
+    public int addArtwork(String owner, TreeSelector selector, Bitmap image, double opacity, double dim) {
+        Layer layer = new Layer(owner, selector, new Style(null, dim, 0, opacity, Float.NaN), true);
+        layer.image = image;
+        int id = register(layer);
+        requestRedraw();
+        return id;
+    }
+
+    public static Bitmap blur(Bitmap image, double radius) {
+        return DecorationDrawable.blur(image, (float) Math.max(0, Math.min(40, radius)));
+    }
+
+    private int register(Layer layer) {
+        synchronized (tree) {
+            int id = ++nextId;
+            layers.put(id, layer);
+            active = true;
+            return id;
+        }
     }
 
     public void remove(String owner, int id) {
@@ -158,8 +181,8 @@ public final class Decorate {
             for (Layer layer : layers.values()) {
                 if (!layer.ready) continue;
                 for (NodeTree.Node node : layer.selector.find(tree)) {
-                    targets.put(node.id, new Target(layer, node.integer(color, 0xff000000),
-                            node.decimal(radius, 0), node.decimal(border, 0)));
+                    float corner = Float.isNaN(layer.style.radius) ? node.decimal(radius, 0) : layer.style.radius;
+                    targets.put(node.id, new Target(layer, node.integer(color, 0xff000000), corner, node.decimal(border, 0)));
                 }
             }
         }

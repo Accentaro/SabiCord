@@ -12,7 +12,7 @@ import java.util.Set;
  */
 public final class CompiledTheme {
     public static final CompiledTheme NONE = new CompiledTheme(Collections.emptyMap(), Collections.emptyMap(),
-            Collections.emptyMap(), Collections.emptySet(), null, 1, null);
+            Collections.emptyMap(), Collections.emptySet(), null, 1, null, Collections.emptyMap());
 
     private final LongMap colours;
     private final Map<String, LongMap> roles;
@@ -24,9 +24,11 @@ public final class CompiledTheme {
     public final double artOpacity;
     /** Alpha of a surface's colour over the artwork, or null to keep the colour's own alpha. */
     public final Double dimming;
+    final Map<String, ThemeSurfaceRules.Style> surfaceRules;
 
     CompiledTheme(Map<Long, Long> colours, Map<String, Map<Long, Long>> roles, Map<String, Long> tokens,
-                  Set<Long> surfaces, Bitmap art, double artOpacity, Double dimming) {
+                  Set<Long> surfaces, Bitmap art, double artOpacity, Double dimming,
+                  Map<String, ThemeSurfaceRules.Style> surfaceRules) {
         this.colours = new LongMap(colours);
         this.roles = new java.util.HashMap<>();
         for (Map.Entry<String, Map<Long, Long>> role : roles.entrySet()) this.roles.put(role.getKey(), new LongMap(role.getValue()));
@@ -35,6 +37,7 @@ public final class CompiledTheme {
         this.art = art;
         this.artOpacity = artOpacity;
         this.dimming = dimming;
+        this.surfaceRules = surfaceRules;
     }
 
     public boolean isEmpty() { return colours.isEmpty() && roles.isEmpty(); }

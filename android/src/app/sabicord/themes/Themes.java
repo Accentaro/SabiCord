@@ -21,11 +21,13 @@ import java.util.Set;
 import java.util.TreeMap;
 
 import app.sabicord.Diagnostics;
+import app.sabicord.plugins.Decorate;
 import app.sabicord.theme.CompiledTheme;
 import app.sabicord.theme.Recolour;
 import app.sabicord.theme.Stock;
 import app.sabicord.theme.Surfaces;
 import app.sabicord.theme.ThemeCompiler;
+import app.sabicord.theme.ThemeSurfaceRules;
 
 /**
  * The themes core: installed packages, the user's selection ({@code files/sabicord/themes/state.json}) and the theme
@@ -54,6 +56,7 @@ public final class Themes {
     private final File stateFile;
     private final Recolour recolour;
     private final Surfaces surfaces;
+    private final ThemeSurfaceRules surfaceRules;
     private final Diagnostics diagnostics;
     private JSONObject state = new JSONObject();
     /**
@@ -62,15 +65,17 @@ public final class Themes {
      */
     private CompiledTheme[] compiled = new CompiledTheme[Stock.BASES.length];
     private ThemeDefinition definition;
+    private File themeDirectory;
     private Bitmap artwork;
     /** The base the guest paints with, from {@link app.sabicord.theme.BaseDetector}; Ash until a batch shows otherwise. */
     private volatile int base = Stock.baseIndex("dark");
 
-    public Themes(File root, Recolour recolour, Surfaces surfaces, Diagnostics diagnostics) {
+    public Themes(File root, Recolour recolour, Surfaces surfaces, ThemeSurfaceRules surfaceRules, Diagnostics diagnostics) {
         this.repository = new ThemeRepository(root);
         this.stateFile = new File(root, "state.json");
         this.recolour = recolour;
         this.surfaces = surfaces;
+        this.surfaceRules = surfaceRules;
         this.diagnostics = diagnostics;
     }
 
@@ -369,6 +374,7 @@ public final class Themes {
     /** Reads the selected theme and compiles it for the current base; other bases are compiled when a batch needs them. */
     private void activate() {
         definition = null;
+        themeDirectory = null;
         artwork = null;
         compiled = new CompiledTheme[Stock.BASES.length];
         Selection selection = selection("colors");
@@ -376,6 +382,7 @@ public final class Themes {
             try {
                 ThemePackage pack = repository.get(selection.pack);
                 definition = pack.theme(selection.group, selection.id);
+                themeDirectory = pack.directory;
                 artwork = art(pack, definition.background);
             } catch (Exception e) {
                 diagnostics.error("theme " + selection.pack + "/" + selection.group + "/" + selection.id + " failed", e);
@@ -390,6 +397,7 @@ public final class Themes {
         CompiledTheme theme = compiledFor(base);
         recolour.setTheme(theme);
         surfaces.setTheme(theme);
+        surfaceRules.select(theme, definition, themeDirectory, artwork);
     }
 
     /** The selected theme for a base, compiled the first time it is asked for. */
@@ -397,7 +405,8 @@ public final class Themes {
         if (definition == null) return CompiledTheme.NONE;
         if (compiled[index] == null) {
             try {
-                compiled[index] = ThemeCompiler.compile(definition, Stock.BASES[index], artwork);
+                Bitmap wallpaper = definition.background != null && definition.background.scoped() ? null : artwork;
+                compiled[index] = ThemeCompiler.compile(definition, Stock.BASES[index], wallpaper);
             } catch (Exception e) {
                 diagnostics.error("theme failed for base " + Stock.BASES[index], e);
                 compiled[index] = CompiledTheme.NONE;
@@ -436,6 +445,6 @@ public final class Themes {
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inSampleSize = 1;
         while (Math.max(bounds.outWidth, bounds.outHeight) / (options.inSampleSize * 2) >= longest) options.inSampleSize *= 2;
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+        return Decorate.blur(BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options), background.blur);
     }
 }

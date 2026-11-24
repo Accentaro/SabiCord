@@ -79,3 +79,22 @@ with a Phoenix template uses its live styling for `ui.add` and the corresponding
 Create a plugin with `node tools/new-plugin.mjs <new folder> <plugin id> <name>`. With the emulator bridge enabled,
 run `node tools/build-plugin.mjs <folder> --watch --install` and save a source file to reload that plugin. Surface
 rules, callbacks and settings subscriptions are removed when the plugin stops. [Set up the emulator bridge](../tools/README.md#developer-bridge).
+
+## Theme surfaces
+
+Theme packages and single-file Sabicord themes can specify surface styles in `surfaces`. Color fields accept a
+hex color, an integer color or a token resolved on the active base. A decoration can use a color or an image
+inside the package, with optional opacity, dimming and blur.
+
+```json
+{
+  "surfaces": {
+    "ChatInput": { "radius": 24, "decorate": { "image": "assets/composer.png", "blur": 6 } },
+    "GuildBar": { "background": "BACKGROUND_TERTIARY" }
+  }
+}
+```
+
+Set `background.areas` to opt `serverlist`, `chat` or `settings` into shared artwork. Use
+`background.surfaces` to add or exclude named surfaces from that placement. See the
+[script-free theme example](../themes/surface-example.json).

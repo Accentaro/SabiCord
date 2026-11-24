@@ -169,6 +169,7 @@ export interface DecorationOptions {
 	image?: string
 	dim?: number
 	blur?: number
+	opacity?: number
 }
 
 /** What the runtime gives each plugin; `@sabicord/api` re-exports its parts. */

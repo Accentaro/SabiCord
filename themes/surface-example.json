@@ -1,0 +1,16 @@
+{
+	"name": "Surface Example",
+	"colors": {
+		"semantic": {
+			"light": { "BACKGROUND_TERTIARY": "#a83212" },
+			"dark": { "BACKGROUND_TERTIARY": "#bd145c" },
+			"darker": { "BACKGROUND_TERTIARY": "#165a9e" },
+			"midnight": { "BACKGROUND_TERTIARY": "#39751c" }
+		},
+		"raw": {}
+	},
+	"surfaces": {
+		"GuildBar": { "background": "BACKGROUND_TERTIARY" },
+		"ChatInput": { "radius": 24, "decorate": { "color": "#008e9b", "dim": 0.15 } }
+	}
+}

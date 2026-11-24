@@ -19,7 +19,10 @@ final class DecorationDrawable {
 
     /** The image as a bitmap, blurred when asked; null when it cannot be read. */
     static Bitmap load(String path, float blur) {
-        Bitmap source = BitmapFactory.decodeFile(path);
+        return blur(BitmapFactory.decodeFile(path), blur);
+    }
+
+    static Bitmap blur(Bitmap source, float blur) {
         if (source == null || blur <= 0) return source;
         // Blur a small copy: the blur is smooth, so nothing is lost, and it costs almost nothing.
         float scale = Math.min(1f, 160f / source.getWidth());
@@ -117,10 +120,11 @@ final class DecorationDrawable {
             canvas.clipPath(clip);
             if (style.color != null) {
                 paint.setColor(style.color | 0xff000000);
+                paint.setAlpha(Math.round(style.opacity * 255));
                 canvas.drawRect(area, paint);
             } else if (bitmap != null) {
                 cover(bitmap.getWidth(), bitmap.getHeight(), area.width(), area.height());
-                paint.setAlpha(255);
+                paint.setAlpha(Math.round(style.opacity * 255));
                 canvas.drawBitmap(bitmap, source, area, paint);
             }
             if (style.dim > 0) {

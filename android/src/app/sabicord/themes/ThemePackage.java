@@ -105,8 +105,7 @@ public final class ThemePackage {
         ThemeDefinition.Background background = theme.background;
         if (background != null && !background.source.contains(":")) {
             File file = resolve(directory, background.source);
-            theme = theme.withBackground(new ThemeDefinition.Background(file.getAbsolutePath(), background.opacity,
-                    background.dimming, background.blur));
+            theme = theme.withBackground(background.withSource(file.getAbsolutePath()));
         }
         return theme;
     }

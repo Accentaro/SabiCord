@@ -221,11 +221,14 @@
 							name: theme.name,
 							description: theme.description,
 							colors: theme.getColors({ raw: { ...raw } }),
+							surfaces: theme.surfaces,
 							background: background && {
 								url: background.path,
 								opacity: background.opacity ?? 1,
 								dimming: background.dimming ?? 0.7,
 								blur: background.blur ?? 0,
+								areas: background.areas,
+								surfaces: background.surfaces,
 							},
 						};
 					} catch (error) {
