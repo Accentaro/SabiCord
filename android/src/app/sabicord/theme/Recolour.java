@@ -1,9 +1,5 @@
 package app.sabicord.theme;
 
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Set;
 
 import app.sabicord.Diagnostics;
 import app.sabicord.bridge.Batch;
@@ -24,20 +20,23 @@ public final class Recolour implements OpVisitor {
     /** Props whose i64 values are motion data, not colours. */
     private static final String[] NOT_COLOUR = {"panWorklet", "portalSlot"};
 
-    private final Map<Integer, String> roles = new HashMap<>();
-    private final Set<Integer> notColour = new HashSet<>();
+    /** The role of each prop id that has one, and which props hold motion data: arrays, as they are asked per value. */
+    private final String[] roleOf;
+    private final boolean[] notColour;
     private final Diagnostics diagnostics;
     private volatile CompiledTheme theme = CompiledTheme.NONE;
 
     public Recolour(PropTable props, Diagnostics diagnostics) {
         this.diagnostics = diagnostics;
+        roleOf = new String[props.size()];
+        notColour = new boolean[props.size()];
         for (String[] entry : ROLE_PROPS) {
             int id = props.id(entry[0]);
-            if (id >= 0) roles.put(id, entry[1]);
+            if (id >= 0) roleOf[id] = entry[1];
         }
         for (String name : NOT_COLOUR) {
             int id = props.id(name);
-            if (id >= 0) notColour.add(id);
+            if (id >= 0) notColour[id] = true;
         }
     }
 
@@ -50,11 +49,11 @@ public final class Recolour implements OpVisitor {
         CompiledTheme current = theme;
         if (current.isEmpty()) return;
         byte[] bytes = batch.bytes();
-        String role = roles.get(prop);
+        String role = prop >= 0 && prop < roleOf.length ? roleOf[prop] : null;
         switch (tag) {
             case 4: {
                 long value = OpWalker.readI64(bytes, at);
-                if ((value >>> 32) != 0 || notColour.contains(prop)) return;
+                if ((value >>> 32) != 0 || (prop >= 0 && prop < notColour.length && notColour[prop])) return;
                 Long to = current.map(role, value);
                 if (to != null) batch.put64(at, "bg".equals(role) ? solid(current, to) : to);
                 else diagnostics.unmapped(prop, value);

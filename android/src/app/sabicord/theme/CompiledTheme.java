@@ -14,8 +14,8 @@ public final class CompiledTheme {
     public static final CompiledTheme NONE = new CompiledTheme(Collections.emptyMap(), Collections.emptyMap(),
             Collections.emptyMap(), Collections.emptySet(), null, 1, null);
 
-    private final Map<Long, Long> colours;
-    private final Map<String, Map<Long, Long>> roles;
+    private final LongMap colours;
+    private final Map<String, LongMap> roles;
     /** The theme's colour for each semantic token on the active base, for our own UI. */
     private final Map<String, Long> tokens;
     /** Stock colours that mark a base surface, which gets the background artwork. */
@@ -27,8 +27,9 @@ public final class CompiledTheme {
 
     CompiledTheme(Map<Long, Long> colours, Map<String, Map<Long, Long>> roles, Map<String, Long> tokens,
                   Set<Long> surfaces, Bitmap art, double artOpacity, Double dimming) {
-        this.colours = colours;
-        this.roles = roles;
+        this.colours = new LongMap(colours);
+        this.roles = new java.util.HashMap<>();
+        for (Map.Entry<String, Map<Long, Long>> role : roles.entrySet()) this.roles.put(role.getKey(), new LongMap(role.getValue()));
         this.tokens = tokens;
         this.surfaces = surfaces;
         this.art = art;
@@ -40,9 +41,10 @@ public final class CompiledTheme {
 
     /** The theme's colour for {@code argb} under {@code role} (null for none), or null to leave it. */
     public Long map(String role, long argb) {
-        Map<Long, Long> table = role == null ? null : roles.get(role);
-        Long to = table == null ? null : lookup(table, argb);
-        return to != null ? to : lookup(colours, argb);
+        LongMap table = role == null ? null : roles.get(role);
+        long to = table == null ? LongMap.ABSENT : lookup(table, argb);
+        if (to == LongMap.ABSENT) to = lookup(colours, argb);
+        return to == LongMap.ABSENT ? null : to;
     }
 
     /**
@@ -51,9 +53,10 @@ public final class CompiledTheme {
      */
     public Long exact(String role, long argb) {
         if ((argb >>> 24) == 0 || argb == 0xffffffffL || argb == 0xff000000L) return null;
-        Map<Long, Long> table = role == null ? null : roles.get(role);
-        Long to = table == null ? null : table.get(argb);
-        return to != null ? to : colours.get(argb);
+        LongMap table = role == null ? null : roles.get(role);
+        long to = table == null ? LongMap.ABSENT : table.get(argb);
+        if (to == LongMap.ABSENT) to = colours.get(argb);
+        return to == LongMap.ABSENT ? null : to;
     }
 
     /** The theme's colour for a semantic token, or {@code fallback} when the token is unknown. */
@@ -66,13 +69,13 @@ public final class CompiledTheme {
      * Exact match first, then the same colour at full alpha with the original alpha put back. A fully transparent
      * value is never remapped: it is as likely to be a zero (a count, padding, "none") as a colour.
      */
-    private static Long lookup(Map<Long, Long> table, long argb) {
-        if ((argb >>> 24) == 0) return null;
-        Long to = table.get(argb);
-        if (to != null) return to;
+    private static long lookup(LongMap table, long argb) {
+        if ((argb >>> 24) == 0) return LongMap.ABSENT;
+        long to = table.get(argb);
+        if (to != LongMap.ABSENT) return to;
         long alpha = argb & 0xff000000L;
-        if (alpha == 0xff000000L) return null;
+        if (alpha == 0xff000000L) return LongMap.ABSENT;
         to = table.get(argb | 0xff000000L);
-        return to == null ? null : (to & 0x00ffffffL) | alpha;
+        return to == LongMap.ABSENT ? LongMap.ABSENT : (to & 0x00ffffffL) | alpha;
     }
 }
