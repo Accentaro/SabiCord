@@ -203,4 +203,27 @@ public final class OpWalker {
     public static String readString(byte[] in, int at) {
         return new String(in, at + 4, readI32(in, at), StandardCharsets.UTF_8);
     }
+
+    /**
+     * True when the string at {@code at} (a length, then its bytes) contains {@code needle}. Most strings in a batch are
+     * not the ones a visitor wants, and this tells without making a String of each.
+     */
+    public static boolean stringContains(byte[] in, int at, byte[] needle) {
+        int length = readI32(in, at), start = at + 4;
+        if (length < needle.length || start + length > in.length) return false;
+        outer:
+        for (int i = start; i + needle.length <= start + length; i++) {
+            for (int j = 0; j < needle.length; j++) if (in[i + j] != needle[j]) continue outer;
+            return true;
+        }
+        return false;
+    }
+
+    /** True when the string at {@code at} starts with {@code prefix}. */
+    public static boolean stringStartsWith(byte[] in, int at, byte[] prefix) {
+        int length = readI32(in, at), start = at + 4;
+        if (length < prefix.length || start + length > in.length) return false;
+        for (int j = 0; j < prefix.length; j++) if (in[start + j] != prefix[j]) return false;
+        return true;
+    }
 }

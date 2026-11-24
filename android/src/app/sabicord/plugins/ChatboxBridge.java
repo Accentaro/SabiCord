@@ -45,6 +45,8 @@ public final class ChatboxBridge implements OpVisitor {
     private static final int FIRST_ID = 0x5c000000;
     private static final int LAST_ID = 0x5cffffff;
     private static final String YOU_BAR_BUTTON = "you_bar_profile_button";
+    private static final byte[] HTTPS = "https://".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+    private static final byte[] STATUS_ICON = "res://rn_status_".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
     /**
      * In dp: the avatar's size, how far it sits from the box's left edge and bottom (negative: past them, as Valenced's
      * overhangs), the decoration's size (as on the You bar, a fifth bigger) and the gap the row leaves after it.
@@ -154,6 +156,8 @@ public final class ChatboxBridge implements OpVisitor {
     private int nextId = FIRST_ID;
 
     private volatile Prepared state;
+    /** True from the moment a plugin configures the chat box: until then no node is tracked at all. */
+    private volatile boolean enabled;
     private volatile Map<Integer, Box> boxes = new ConcurrentHashMap<>();
 
     // Main thread.
@@ -191,6 +195,7 @@ public final class ChatboxBridge implements OpVisitor {
     /** Applies a plugin's options; null puts the chat box back as Discord draws it. */
     public void configure(JSONObject options) {
         Config next = options == null ? null : new Config(options);
+        enabled = next != null;
         new Thread(() -> {
             Bitmap bitmap = null;
             if (next != null && next.background.equals("image")) {
@@ -222,17 +227,20 @@ public final class ChatboxBridge implements OpVisitor {
 
     @Override
     public void create(int id, String type, int propsStart) {
+        if (!enabled) return;
         creating = id;
         types.put(id, type);
         createdProps.put(id, new ArrayList<>());
     }
 
     @Override
-    public void update(int id) { creating = -1; }
+    public void update(int id) {
+        if (enabled) creating = -1;
+    }
 
     @Override
     public void value(Batch batch, int node, int prop, int tag, int at, boolean topLevel) {
-        if (!topLevel) return;
+        if (!enabled || !topLevel) return;
         byte[] bytes = batch.bytes();
         if (node == creating) createdProps.get(node).add(new int[] {prop, tag, at});
         if (prop == accessibilityId && tag == 6) {
@@ -253,7 +261,8 @@ public final class ChatboxBridge implements OpVisitor {
             paddedNow.add(node);
         } else if (prop == gapProp) {
             gapped.add(node);
-        } else if (prop == uriProp && tag == 6 && "image".equals(types.get(node))) {
+        } else if (prop == uriProp && tag == 6 && "image".equals(types.get(node))
+                && (OpWalker.stringStartsWith(bytes, at, HTTPS) || OpWalker.stringStartsWith(bytes, at, STATUS_ICON))) {
             uris.put(node, OpWalker.readString(bytes, at));
         } else if (prop == valueProp && tag == 6 && "input".equals(types.get(node))) {
             // Only whether there is text: a string is its length, then its bytes.
@@ -263,12 +272,14 @@ public final class ChatboxBridge implements OpVisitor {
 
     @Override
     public void propsEnd(int node, int end) {
+        if (!enabled) return;
         if (node == creating) createdEnd.put(node, end);
         creating = -1;
     }
 
     @Override
     public void children(int parent, int[] ids) {
+        if (!enabled) return;
         childrenOf.put(parent, ids);
         childListsNow.add(parent);
         for (int i = 0; i < ids.length; i++) {
@@ -279,6 +290,7 @@ public final class ChatboxBridge implements OpVisitor {
 
     @Override
     public void inserted(int parent, int[] ids) {
+        if (!enabled) return;
         for (int id : ids) parentOf.put(id, parent);
         // The guest's list is not the whole list any more, so it is not ours to send back.
         childrenOf.remove(parent);
@@ -286,6 +298,7 @@ public final class ChatboxBridge implements OpVisitor {
 
     @Override
     public void deleted(int[] ids) {
+        if (!enabled) return;
         for (int id : ids) {
             deletedNow.add(id);
             types.remove(id);
@@ -305,6 +318,7 @@ public final class ChatboxBridge implements OpVisitor {
 
     @Override
     public void end(Batch batch) {
+        if (!enabled) return;
         try {
             if (youBar >= 0 && createdProps.containsKey(youBar)) template = snapshot(youBar, batch.bytes());
             Map<Integer, Box> found = findBoxes();

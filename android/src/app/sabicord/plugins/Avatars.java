@@ -31,6 +31,8 @@ import app.sabicord.themes.Files;
 public final class Avatars implements OpVisitor {
     private static final Pattern AVATAR = Pattern.compile("/avatars/(\\d+)/([A-Za-z0-9_]+)");
 
+    private static final byte[] AVATARS_PATH = "/avatars/".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+
     private final int uriProp;
     private final File file;
     private final Diagnostics diagnostics;
@@ -67,9 +69,8 @@ public final class Avatars implements OpVisitor {
 
     @Override
     public void value(Batch batch, int node, int prop, int tag, int at, boolean topLevel) {
-        if (prop != uriProp || tag != 6 || wanted.isEmpty()) return;
+        if (prop != uriProp || tag != 6 || wanted.isEmpty() || !OpWalker.stringContains(batch.bytes(), at, AVATARS_PATH)) return;
         String uri = OpWalker.readString(batch.bytes(), at);
-        if (!uri.contains("/avatars/")) return;
         Matcher match = AVATAR.matcher(uri);
         if (!match.find() || !wanted.contains(match.group(1))) return;
         String previous = hashes.put(match.group(1), match.group(2));
