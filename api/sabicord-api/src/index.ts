@@ -2,6 +2,7 @@ import { host } from './host'
 
 export { plugin } from './plugin'
 export { getAssetByName } from './icons'
+export { Animation } from './animation'
 export type * from './types'
 
 /** Message hooks. */

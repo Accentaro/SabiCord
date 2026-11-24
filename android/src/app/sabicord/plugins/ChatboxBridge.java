@@ -5,6 +5,11 @@ import android.graphics.drawable.Drawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.view.animation.AccelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.Interpolator;
+import android.view.animation.LinearInterpolator;
+import android.view.animation.PathInterpolator;
 
 import org.json.JSONObject;
 
@@ -16,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 import app.sabicord.Diagnostics;
 import app.sabicord.bridge.Batch;
@@ -63,9 +69,15 @@ public final class ChatboxBridge implements OpVisitor {
         final int colour;
         final float dim, blur;
         final String image;
+        /** How the avatar collapses and returns; 0 milliseconds snaps. */
+        final int animationMs;
+        final String easing;
 
         Config(JSONObject options) {
             JSONObject avatar = options.optJSONObject("avatar");
+            JSONObject animation = avatar == null ? null : avatar.optJSONObject("animation");
+            animationMs = animation == null ? 0 : Math.max(0, animation.optInt("duration", 0));
+            easing = animation == null ? "linear" : animation.optString("easing", "linear");
             showAvatar = avatar != null && avatar.optBoolean("show");
             showStatus = avatar != null && avatar.optBoolean("status");
             collapseWhileTyping = avatar != null && avatar.optBoolean("collapseWhileTyping");
@@ -75,6 +87,36 @@ public final class ChatboxBridge implements OpVisitor {
             dim = background == null ? 0 : (float) background.optDouble("dim", 0);
             blur = background == null ? 0 : (float) background.optDouble("blur", 0);
             image = background == null ? "" : background.optString("image", "");
+        }
+    }
+
+    /** Android's interpolator for an easing name of the plugin API; "standard" is the Material curve Discord uses. */
+    private static Interpolator interpolator(String easing) {
+        switch (easing) {
+            case "standard": return new PathInterpolator(0.4f, 0f, 0.2f, 1f);
+            case "decelerate": return new DecelerateInterpolator();
+            case "accelerate": return new AccelerateInterpolator();
+            default: return new LinearInterpolator();
+        }
+    }
+
+    /** An avatar's collapsed state, for the main thread. */
+    private static final class Shown {
+        final boolean collapsed;
+
+        Shown(boolean collapsed) { this.collapsed = collapsed; }
+    }
+
+    /** The avatar collapsing or returning, with the views that slide because the row's padding changed. */
+    private static final class Move {
+        final int root;
+        final boolean collapsing;
+        final int[] sliding;
+
+        Move(int root, boolean collapsing, int[] sliding) {
+            this.root = root;
+            this.collapsing = collapsing;
+            this.sliding = sliding;
         }
     }
 
@@ -160,8 +202,13 @@ public final class ChatboxBridge implements OpVisitor {
     private volatile boolean enabled;
     private volatile Map<Integer, Box> boxes = new ConcurrentHashMap<>();
 
+    private final Map<Integer, Shown> shown = new ConcurrentHashMap<>();
+    private final ConcurrentLinkedQueue<Move> moves = new ConcurrentLinkedQueue<>();
+
     // Main thread.
     private HostViews views;
+    /** Avatars whose animation is still running: their views are not set to the final state until it ends. */
+    private final Set<Integer> animating = new HashSet<>();
 
     public ChatboxBridge(PropTable props, UiBridge ui, Diagnostics diagnostics) {
         this.ui = ui;
@@ -457,8 +504,7 @@ public final class ChatboxBridge implements OpVisitor {
         avatar.statusShown = config.showStatus && statusUri != null;
 
         Props root = new Props().setTrue(absoluteProp).setTrue(paddingBoxProp).setString(gravityProp, "bottom-start")
-                .setRect(marginProp, LEFT, 0, 0, BOTTOM).setDouble(widthProp, avatar.collapsed ? 0 : SIZE)
-                .setDouble(heightProp, avatar.collapsed ? 0 : SIZE).setDouble(opacityProp, avatar.collapsed ? 0 : 1)
+                .setRect(marginProp, LEFT, 0, 0, BOTTOM).setDouble(widthProp, SIZE).setDouble(heightProp, SIZE)
                 .setString(accessibilityId, "sabicord.chatbox.avatar").setString(accessibilityLabel, "Your avatar");
         for (int key : copiedProps) root.copyFrom(template, key);
         ops.create(avatar.root, "stack", root);
@@ -479,6 +525,7 @@ public final class ChatboxBridge implements OpVisitor {
         ops.children(parent, withOurs(guest, avatar.root));
         ops.update(avatar.row, new Props().setRect(paddingProp, padding[0] + (avatar.collapsed ? 0 : EXTRA), padding[1], padding[2], padding[3]));
         avatars.put(box, avatar);
+        shown.put(avatar.root, new Shown(avatar.collapsed));
         return avatar;
     }
 
@@ -509,11 +556,15 @@ public final class ChatboxBridge implements OpVisitor {
         boolean collapsed = collapsed(box, config);
         float[] padding = paddings.get(avatar.row);
         if (collapsed != avatar.collapsed || (paddedNow.contains(avatar.row) && padding != null)) {
+            boolean changed = collapsed != avatar.collapsed;
             avatar.collapsed = collapsed;
-            ops.update(avatar.root, new Props().setDouble(widthProp, collapsed ? 0 : SIZE).setDouble(heightProp, collapsed ? 0 : SIZE)
-                    .setDouble(opacityProp, collapsed ? 0 : 1));
             if (padding != null) {
                 ops.update(avatar.row, new Props().setRect(paddingProp, padding[0] + (collapsed ? 0 : EXTRA), padding[1], padding[2], padding[3]));
+            }
+            // The avatar itself is not resized: the host fades it, and slides what the padding moved (see animate).
+            if (changed) {
+                shown.put(avatar.root, new Shown(collapsed));
+                moves.add(new Move(avatar.root, collapsed, sliding(avatar.row)));
             }
         }
     }
@@ -527,6 +578,14 @@ public final class ChatboxBridge implements OpVisitor {
             if (padding != null) ops.update(avatar.row, new Props().setRect(paddingProp, padding[0], padding[1], padding[2], padding[3]));
         }
         ops.delete(avatar.owned);
+        shown.remove(avatar.root);
+    }
+
+    /** The views at the left of the row's first group, which shift when the row's left padding changes. */
+    private int[] sliding(int row) {
+        int[] groups = childrenOf.get(row);
+        int[] items = groups == null || groups.length == 0 ? null : childrenOf.get(groups[0]);
+        return items == null || items.length < 2 ? new int[0] : java.util.Arrays.copyOf(items, items.length - 1);
     }
 
     private boolean collapsed(Box box, Config config) {
@@ -552,10 +611,63 @@ public final class ChatboxBridge implements OpVisitor {
     private void refresh() {
         HostViews hostViews = views;
         if (hostViews == null) return;
+        for (Move move; (move = moves.poll()) != null; ) animate(hostViews, move);
+        for (Map.Entry<Integer, Shown> entry : shown.entrySet()) settle(hostViews, entry.getKey(), entry.getValue().collapsed);
         for (Map.Entry<Integer, Box> entry : boxes.entrySet()) {
             View view = hostViews.get(entry.getKey());
             if (view != null) show(view, entry.getValue());
         }
+    }
+
+    /**
+     * Fades the avatar out or back, and slides the views the row's padding just moved from where they were to where
+     * they are. The guest has already applied the new padding; each view starts offset by the change and animates to
+     * zero, so nothing jumps. Without an animation configured the change simply shows.
+     */
+    private void animate(HostViews hostViews, Move move) {
+        Prepared current = state;
+        int duration = current == null ? 0 : current.config.animationMs;
+        View avatar = hostViews.get(move.root);
+        if (avatar == null || duration == 0) return;
+        Interpolator interpolator = interpolator(current.config.easing);
+        float offset = EXTRA * avatar.getResources().getDisplayMetrics().density;
+        float scale = move.collapsing ? 0.6f : 1f;
+        animating.add(move.root);
+        avatar.animate().cancel();
+        avatar.setVisibility(View.VISIBLE);
+        if (!move.collapsing) {
+            avatar.setAlpha(0f);
+            avatar.setScaleX(0.6f);
+            avatar.setScaleY(0.6f);
+        }
+        avatar.animate().alpha(move.collapsing ? 0f : 1f).scaleX(scale).scaleY(scale).setDuration(duration)
+                .setInterpolator(interpolator).withEndAction(() -> {
+                    animating.remove(move.root);
+                    Shown now = shown.get(move.root);
+                    if (now != null) settle(hostViews, move.root, now.collapsed);
+                }).start();
+        for (int id : move.sliding) {
+            View slider = hostViews.get(id);
+            if (slider == null) continue;
+            slider.animate().cancel();
+            slider.setTranslationX(move.collapsing ? offset : -offset);
+            slider.animate().translationX(0f).setDuration(duration).setInterpolator(interpolator).start();
+        }
+    }
+
+    /** Puts an avatar's view in its resting state: shown, or faded out and out of reach of touches. */
+    private void settle(HostViews hostViews, int root, boolean collapsed) {
+        if (animating.contains(root)) return;
+        View view = hostViews.get(root);
+        if (view == null) return;
+        float alpha = collapsed ? 0f : 1f, scale = collapsed ? 0.6f : 1f;
+        if (view.getAlpha() != alpha) view.setAlpha(alpha);
+        if (view.getScaleX() != scale) {
+            view.setScaleX(scale);
+            view.setScaleY(scale);
+        }
+        int visibility = collapsed ? View.INVISIBLE : View.VISIBLE;
+        if (view.getVisibility() != visibility) view.setVisibility(visibility);
     }
 
     private void show(View view, Box box) {

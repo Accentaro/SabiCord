@@ -82,9 +82,24 @@ export interface ImageOptions {
 	maxHeight: number
 }
 
+/** How Discord's own animations ease: `standard` is the Material curve it uses for most movement. */
+export type Easing = 'standard' | 'decelerate' | 'accelerate' | 'linear'
+
+export interface AnimationOptions {
+	/** In milliseconds. 0 shows the change at once. */
+	duration: number
+	easing: Easing
+}
+
 export interface ChatboxOptions {
 	/** Your avatar at the left of the chat box. */
-	avatar: { show: boolean; status: boolean; collapseWhileTyping: boolean }
+	avatar: {
+		show: boolean
+		status: boolean
+		collapseWhileTyping: boolean
+		/** How the avatar fades out and back when it collapses. Omit it for no animation. */
+		animation?: AnimationOptions
+	}
 	/** What the chat box is drawn on. `image` is a path from `ui.pickImage`. */
 	background:
 		| { kind: 'none' }
