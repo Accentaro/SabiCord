@@ -10,7 +10,9 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
@@ -165,9 +167,8 @@ final class Ui {
         return params;
     }
 
-    /** A bottom sheet: rounded top, slides up, Back or a tap outside closes it. */
+    /** A bottom sheet that closes on a downward drag, Back or a tap outside. */
     Dialog sheet(String title, View content) {
-        Dialog sheet = new Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(16), dp(10), dp(16), dp(24));
@@ -190,6 +191,51 @@ final class Ui {
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(content);
         body.addView(scroll);
+        Dialog sheet = new Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar) {
+            private final int slop = ViewConfiguration.get(activity).getScaledTouchSlop();
+            private final int[] contentPosition = new int[2];
+            private float downX, downY;
+            private boolean canDrag, dragging;
+
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent event) {
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    body.animate().cancel();
+                    body.setTranslationY(0);
+                    scroll.getLocationOnScreen(contentPosition);
+                    downX = event.getRawX();
+                    downY = event.getRawY();
+                    canDrag = downY < contentPosition[1] || !scroll.canScrollVertically(-1);
+                    dragging = false;
+                }
+                float distance = event.getRawY() - downY;
+                if (action == MotionEvent.ACTION_MOVE && canDrag) {
+                    float horizontal = Math.abs(event.getRawX() - downX);
+                    if (!dragging && Math.max(horizontal, Math.abs(distance)) > slop) {
+                        canDrag = distance > horizontal;
+                        dragging = canDrag;
+                        if (dragging) {
+                            MotionEvent cancel = MotionEvent.obtain(event);
+                            cancel.setAction(MotionEvent.ACTION_CANCEL);
+                            super.dispatchTouchEvent(cancel);
+                            cancel.recycle();
+                        }
+                    }
+                    if (dragging) {
+                        body.setTranslationY(Math.max(0, distance));
+                        return true;
+                    }
+                }
+                if (dragging && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)) {
+                    dragging = false;
+                    if (action == MotionEvent.ACTION_UP && distance >= dp(72)) cancel();
+                    else body.animate().translationY(0).setDuration(140).start();
+                    return true;
+                }
+                return super.dispatchTouchEvent(event);
+            }
+        };
         sheet.setContentView(body);
         sheet.setCanceledOnTouchOutside(true);
         Window window = sheet.getWindow();
