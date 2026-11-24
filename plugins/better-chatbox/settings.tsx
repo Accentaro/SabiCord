@@ -16,6 +16,7 @@ export interface Settings {
 	showAvatar: boolean
 	showStatus: boolean
 	collapseWhileTyping: boolean
+	animate: boolean
 	background: 'none' | 'colour' | 'image'
 	backgroundColour: number
 	backgroundImage: string
@@ -28,6 +29,7 @@ export const defaults: Settings = {
 	showAvatar: true,
 	showStatus: false,
 	collapseWhileTyping: false,
+	animate: true,
 	background: 'none',
 	backgroundColour: 0x5865f2,
 	backgroundImage: '',
@@ -75,6 +77,12 @@ export default function SettingsComponent({ api: { jsonStorage, plugin } }: Sett
 					label="Collapse while typing"
 					value={settings.collapseWhileTyping}
 					onValueChange={collapseWhileTyping => jsonStorage.set({ collapseWhileTyping })}
+				/>
+				<TableSwitchRow
+					label="Animate"
+					subLabel="Fade the avatar out and back instead of switching at once"
+					value={settings.animate}
+					onValueChange={animate => jsonStorage.set({ animate })}
 				/>
 			</TableRowGroup>
 			<TableRadioGroup

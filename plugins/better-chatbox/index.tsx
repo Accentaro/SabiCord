@@ -1,4 +1,4 @@
-import { chatbox, plugin } from '@sabicord/api'
+import { Animation, chatbox, plugin } from '@sabicord/api'
 import SettingsComponent, { defaults } from './settings'
 import type { Settings } from './settings'
 
@@ -7,7 +7,12 @@ import type { Settings } from './settings'
 // (Phoenix resolves colours in Rust) and the avatar's press and long-press choices (tap opens your profile, hold your
 // status).
 const options = (settings: Settings) => ({
-	avatar: { show: settings.showAvatar, status: settings.showStatus, collapseWhileTyping: settings.collapseWhileTyping },
+	avatar: {
+		show: settings.showAvatar,
+		status: settings.showStatus,
+		collapseWhileTyping: settings.collapseWhileTyping,
+		animation: settings.animate ? Animation.standard : Animation.none,
+	},
 	background:
 		settings.background === 'colour'
 			? ({ kind: 'colour', colour: settings.backgroundColour, dim: settings.dim } as const)
