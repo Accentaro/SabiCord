@@ -37,8 +37,8 @@ export const defaults: Settings = {
 	blur: 0,
 }
 
-// The chatbox is wide and short; the picked image is kept no larger than this.
-const imageSize = { maxWidth: 1200, maxHeight: 600 }
+// The chatbox is wide and short (about 6.7 to 1): the picture is cropped to that shape, no larger than this.
+const imageSize = { maxWidth: 1200, maxHeight: 180 }
 
 export default function SettingsComponent({ api: { jsonStorage, plugin } }: SettingsProps<Settings>) {
 	const settings = jsonStorage.get()
