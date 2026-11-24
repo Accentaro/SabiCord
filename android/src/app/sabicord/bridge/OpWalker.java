@@ -16,6 +16,7 @@ public final class OpWalker {
     private final int length;
     private final OpVisitor[] visitors;
     private int position;
+    private boolean portable;
     /** The last ops read, as "op@offset", for diagnostics. */
     private final java.util.ArrayDeque<String> recent = new java.util.ArrayDeque<>();
 
@@ -75,18 +76,27 @@ public final class OpWalker {
                     for (OpVisitor visitor : visitors) visitor.deleted(ids);
                     break;
                 }
-                case 5: position += need(4); break;
+                case 5: {
+                    int id = i32();
+                    for (OpVisitor visitor : visitors) visitor.root(id);
+                    break;
+                }
                 case 6: if (u8() != 0) position += need(4); break;
                 case 7: position += need(4); skip(u8()); break;
                 case 8: break;
                 case 9: skipWords(); break;
                 case 10: {
                     int parent = i32(), edits = count(i32());
+                    for (OpVisitor visitor : visitors) visitor.childEditsStart(parent, opAt);
                     for (int i = 0; i < edits; i++) {
-                        position += need(8); // keep, delete
+                        int keep = count(i32()), delete = count(i32());
                         int[] ids = ids(i32());
-                        for (OpVisitor visitor : visitors) visitor.inserted(parent, ids);
+                        for (OpVisitor visitor : visitors) {
+                            visitor.inserted(parent, ids);
+                            visitor.childEdit(parent, keep, delete, ids);
+                        }
                     }
+                    for (OpVisitor visitor : visitors) visitor.childEditsEnd(batch, parent, opAt, position);
                     break;
                 }
                 default:
@@ -101,7 +111,10 @@ public final class OpWalker {
         int count = u16();
         for (int i = 0; i < count; i++) {
             int key = u16();
-            value(node, key, u8(), true);
+            int tag = u8(), at = position;
+            portable = true;
+            value(node, key, tag, true);
+            for (OpVisitor visitor : visitors) visitor.valueEnd(batch, node, key, tag, at, position, portable);
         }
         for (OpVisitor visitor : visitors) visitor.propsEnd(node, position);
     }
@@ -142,8 +155,8 @@ public final class OpWalker {
                 for (int i = 0; i < n; i++) { int keyLength = count(i32()); position += need(keyLength); skip(u8()); }
                 return;
             }
-            case 11: skipWords(); return;
-            case 12: { position += need(4); int n = u16(); position += need(6L * n); return; }
+            case 11: portable = false; skipWords(); return;
+            case 12: { portable = false; position += need(4); int n = u16(); position += need(6L * n); return; }
             default: throw new IllegalStateException("tag " + tag);
         }
     }

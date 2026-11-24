@@ -6,17 +6,21 @@ import java.io.File;
 
 import app.sabicord.bridge.Batch;
 import app.sabicord.bridge.HostViews;
+import app.sabicord.bridge.NodeTree;
 import app.sabicord.bridge.OpVisitor;
 import app.sabicord.bridge.OpWalker;
 import app.sabicord.bridge.PropTable;
 import app.sabicord.bridge.StaffFlag;
 import app.sabicord.bridge.StructureLog;
+import app.sabicord.plugins.DevBridge;
+import app.sabicord.plugins.Events;
 import app.sabicord.packs.EmojiOverrides;
 import app.sabicord.packs.FontOverrides;
 import app.sabicord.packs.IconOverrides;
 import app.sabicord.plugins.MessageHook;
 import app.sabicord.plugins.PluginRepository;
 import app.sabicord.plugins.PluginRuntime;
+import app.sabicord.plugins.Rules;
 import app.sabicord.settings.SettingsEntry;
 import app.sabicord.settings.ThemesPage;
 import app.sabicord.theme.BaseDetector;
@@ -48,7 +52,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
     private SettingsEntry settings;
     private HostViews views;
     private app.sabicord.plugins.ChatBridge chat;
-    private app.sabicord.plugins.UiBridge ui;
+    private NodeTree tree;
     private app.sabicord.plugins.ChatboxBridge chatbox;
 
     @Override
@@ -137,30 +141,36 @@ public final class Sabicord implements IXposedHookLoadPackage {
                 diagnostics.error("message hook", error);
             }
         }
-        if (messageHooks) {
-            chat = new app.sabicord.plugins.ChatBridge(props, diagnostics);
-            runtime.setChat(chat);
-            ui = new app.sabicord.plugins.UiBridge(props, diagnostics);
-            runtime.setUi(ui);
-            chatbox = new app.sabicord.plugins.ChatboxBridge(props, ui, diagnostics);
-            runtime.setChatbox(chatbox);
+        Rules rules = null;
+        boolean devBridge = new File(root, "dev-bridge.key").isFile();
+        if (messageHooks || devBridge) {
+            tree = new NodeTree(props);
+            Events events = new Events(tree, props, diagnostics);
+            rules = new Rules(tree, props, events);
+            runtime.setUi(tree, props, rules, events);
+            if (devBridge) new DevBridge(root, tree, props, rules, diagnostics).start();
+            if (messageHooks) {
+                chat = new app.sabicord.plugins.ChatBridge(props, diagnostics);
+                runtime.setChat(chat);
+                chatbox = new app.sabicord.plugins.ChatboxBridge(props, events, diagnostics);
+                runtime.setChatbox(chatbox);
+            }
             app.sabicord.plugins.ChatBridge bridge = chat;
-            app.sabicord.plugins.UiBridge uiBridge = ui;
             app.sabicord.plugins.ChatboxBridge chatboxBridge = chatbox;
             try {
                 XposedHelpers.findAndHookMethod("com.discord.nativeapp.bridge.WasmRuntime", param.classLoader, "nativeDispatch",
                         long.class, byte[].class, new XC_MethodHook() {
                             @Override
                             protected void beforeHookedMethod(MethodHookParam call) {
-                                uiBridge.sawDispatch((Long) call.args[0], (java.lang.reflect.Method) call.method);
+                                events.sawDispatch((Long) call.args[0], (java.lang.reflect.Method) call.method);
                                 try {
                                     byte[] frame = (byte[]) call.args[1];
                                     // Events on our buttons, then cancelled GIF picks: the guest never hears of them.
-                                    byte[] avatar = chatboxBridge.filter(frame);
+                                    byte[] avatar = chatboxBridge == null ? null : chatboxBridge.filter(frame);
                                     if (avatar != null) frame = avatar;
-                                    byte[] ours = frame.length == 0 ? null : uiBridge.filter(frame);
+                                    byte[] ours = frame.length == 0 ? null : events.filter(frame);
                                     if (ours != null) frame = ours;
-                                    byte[] gifs = frame.length == 0 ? null : bridge.filter(frame, runtime::gifPick);
+                                    byte[] gifs = frame.length == 0 || bridge == null ? null : bridge.filter(frame, runtime::gifPick);
                                     if (gifs != null) frame = gifs;
                                     if (frame.length == 0) call.setResult(true);
                                     else if (frame != call.args[1]) call.args[1] = frame;
@@ -188,7 +198,10 @@ public final class Sabicord implements IXposedHookLoadPackage {
         walkers.add(recolour);
         walkers.add(settings);
         if (chat != null) walkers.add(chat);
-        if (ui != null) walkers.add(ui);
+        if (tree != null) {
+            walkers.add(tree);
+            walkers.add(rules);
+        }
         if (chatbox != null) walkers.add(chatbox);
         visitors = walkers.toArray(new OpVisitor[0]);
         Perf.lap(diagnostics, "rest of start");
@@ -228,11 +241,22 @@ public final class Sabicord implements IXposedHookLoadPackage {
             Batch batch = new Batch((byte[]) call.args[0], (Integer) call.args[1]);
             // First pass: which base painted this batch, so the whole batch is themed for it.
             baseDetector.reset();
-            if (OpWalker.walk(batch, baseDetector) == null && themes.setBase(baseDetector.winner())) {
+            String stopped = OpWalker.walk(batch, baseDetector);
+            if (stopped != null) {
+                diagnostics.stopped(stopped);
+                return;
+            }
+            if (themes.setBase(baseDetector.winner())) {
                 diagnostics.info("base " + themes.baseName() + " (" + baseDetector.describe() + ")");
             }
-            String stopped = OpWalker.walk(batch, visitors);
-            if (stopped != null) diagnostics.stopped(stopped);
+            if (tree == null) stopped = OpWalker.walk(batch, visitors);
+            else synchronized (tree) {
+                stopped = OpWalker.walk(batch, visitors);
+            }
+            if (stopped != null) {
+                diagnostics.stopped(stopped);
+                return;
+            }
             if (batch.changed()) {
                 call.args[0] = batch.result();
                 call.args[1] = batch.resultLength();

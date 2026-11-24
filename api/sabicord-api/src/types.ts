@@ -76,6 +76,23 @@ export interface ButtonOptions {
 	onPress(): void
 }
 
+export type UiProps = Record<string, string | number | boolean | null>
+
+export interface UiNode {
+	id: number
+	type: string
+	parent: number
+	semanticId: string | null
+	/** Value tags keyed by property name. */
+	props: Record<string, number>
+}
+
+export type UiElement = {
+	props?: UiProps
+	label?: string
+	onPress?(): void
+} & ({ type: 'view' | 'text' | 'stack' | 'image'; clone?: never } | { clone: true; icon?: string; type?: never })
+
 export interface ImageOptions {
 	/**
 	 * The user crops the picked image to the shape of maxWidth x maxHeight (move, zoom, rotate), and it is saved no
@@ -122,6 +139,11 @@ export interface Host {
 	chat: { insertText(text: string): boolean }
 	navigation: { openGuild(guild: string): boolean; openSettings(): boolean }
 	ui: {
+		find(selector: string): UiNode[]
+		patch(selector: string, props: UiProps): () => void
+		hide(selector: string): () => void
+		add(selector: string, element: UiElement): () => void
+		on(selector: string, event: string, handler: (nodeId: number) => void, options?: { intercept?: boolean }): () => void
 		addButton(button: ButtonOptions): void
 		showColourPicker(colour: number, onSelect: (colour: number) => void): void
 		pickImage(options: ImageOptions, onPick: (path: string) => void): void

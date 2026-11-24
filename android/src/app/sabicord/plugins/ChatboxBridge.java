@@ -161,7 +161,7 @@ public final class ChatboxBridge implements OpVisitor {
     }
 
     private final Diagnostics diagnostics;
-    private final UiBridge ui;
+    private final Events events;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final int accessibilityId, accessibilityLabel, backgroundProp, radiusProp, borderWidthProp, paddingProp, gapProp;
     private final int uriProp, valueProp, absoluteProp, paddingBoxProp, gravityProp, marginProp, widthProp, heightProp;
@@ -210,8 +210,8 @@ public final class ChatboxBridge implements OpVisitor {
     /** Avatars whose animation is still running: their views are not set to the final state until it ends. */
     private final Set<Integer> animating = new HashSet<>();
 
-    public ChatboxBridge(PropTable props, UiBridge ui, Diagnostics diagnostics) {
-        this.ui = ui;
+    public ChatboxBridge(PropTable props, Events events, Diagnostics diagnostics) {
+        this.events = events;
         this.diagnostics = diagnostics;
         accessibilityId = props.id("accessibilityId");
         accessibilityLabel = props.id("accessibilityLabel");
@@ -264,8 +264,8 @@ public final class ChatboxBridge implements OpVisitor {
         if (!hasAvatars) return null;
         return DispatchFilter.filter(frame, (node, event) -> {
             if (node < FIRST_ID || node > LAST_ID) return false;
-            if (event == pressEvent) ui.pressSemantic(YOU_BAR_BUTTON);
-            else if (event == longPressEvent) ui.longPressSemantic(YOU_BAR_BUTTON);
+            if (event == pressEvent) events.pressSemantic(YOU_BAR_BUTTON);
+            else if (event == longPressEvent) events.longPressSemantic(YOU_BAR_BUTTON);
             return true;
         });
     }

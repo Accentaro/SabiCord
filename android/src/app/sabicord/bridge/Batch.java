@@ -1,6 +1,8 @@
 package app.sabicord.bridge;
 
 import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * One UI op batch on its way to the host. Values are edited in place at the same width; new ops are appended after
@@ -12,6 +14,19 @@ public final class Batch {
     final int length;
     private byte[] edited;
     private final ByteArrayOutputStream appended = new ByteArrayOutputStream();
+    private final List<Replacement> replacements = new ArrayList<>();
+    private int sizeChange;
+
+    private static final class Replacement {
+        final int start, end;
+        final byte[] bytes;
+
+        Replacement(int start, int end, byte[] bytes) {
+            this.start = start;
+            this.end = end;
+            this.bytes = bytes;
+        }
+    }
 
     public Batch(byte[] in, int length) {
         this.in = in;
@@ -36,20 +51,35 @@ public final class Batch {
         appended.write(encoded, 0, encoded.length);
     }
 
-    public boolean changed() { return edited != null || appended.size() > 0; }
+    public void replace(int start, int end, OpWriter ops) {
+        byte[] encoded = ops.toByteArray();
+        replacements.add(new Replacement(start, end, encoded));
+        sizeChange += encoded.length - (end - start);
+    }
+
+    public boolean changed() { return edited != null || appended.size() > 0 || !replacements.isEmpty(); }
 
     /** The buffer to hand to the host. */
     public byte[] result() {
-        if (appended.size() == 0) return bytes();
+        if (appended.size() == 0 && replacements.isEmpty()) return bytes();
         byte[] source = bytes(), ops = appended.toByteArray();
-        byte[] out = new byte[source.length + ops.length];
-        System.arraycopy(source, 0, out, 0, length);
-        System.arraycopy(ops, 0, out, length, ops.length);
-        System.arraycopy(source, length, out, length + ops.length, source.length - length);
+        byte[] out = new byte[source.length + ops.length + sizeChange];
+        int read = 0, write = 0;
+        for (Replacement replacement : replacements) {
+            int gap = replacement.start - read;
+            System.arraycopy(source, read, out, write, gap);
+            write += gap;
+            System.arraycopy(replacement.bytes, 0, out, write, replacement.bytes.length);
+            write += replacement.bytes.length;
+            read = replacement.end;
+        }
+        System.arraycopy(source, read, out, write, length - read);
+        System.arraycopy(ops, 0, out, length + sizeChange, ops.length);
+        System.arraycopy(source, length, out, resultLength(), source.length - length);
         return out;
     }
 
-    public int resultLength() { return length + appended.size(); }
+    public int resultLength() { return length + sizeChange + appended.size(); }
 
     private byte[] copy() {
         if (edited == null) edited = in.clone();

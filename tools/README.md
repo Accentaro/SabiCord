@@ -5,3 +5,26 @@
 | `build.sh emulator\|device [apk]` | Compiles `android/`, embeds it into the Phoenix APK with LSPatch, signs with the dev key. Output in `build/android/`. |
 | `theme-pack.mjs <plugin> <tokens.json> <out.zip> [--phoenix f]` | Turns a Valenced theme plugin into a Sabicord theme package. |
 | `gen-stock-colors.mjs <tokens.json>` | Regenerates `android/.../theme/StockColors.java` from Valenced-Theme-Keys. |
+
+## Developer bridge
+
+The bridge starts if Phoenix can read `files/sabicord/dev-bridge.key`. From Git Bash with `adb` on your PATH, place
+a random key in the module's private directory on the rooted development emulator. Restart Phoenix after setup.
+
+```sh
+export MSYS_NO_PATHCONV=1
+adb -s emulator-5554 root
+mkdir -p .local
+node -e "require('node:fs').writeFileSync('.local/dev-bridge.key',require('node:crypto').randomBytes(32).toString('hex'))"
+adb -s emulator-5554 push .local/dev-bridge.key /data/local/tmp/sabicord-dev.key
+adb -s emulator-5554 shell 'set -e; dir=/data/user/0/com.discord.phoenix/files/sabicord; umask 077; cat /data/local/tmp/sabicord-dev.key > "$dir/dev-bridge.key"; chown "$(stat -c %u:%g "$dir")" "$dir/dev-bridge.key"; chmod 600 "$dir/dev-bridge.key"; restorecon "$dir/dev-bridge.key"; rm /data/local/tmp/sabicord-dev.key'
+adb -s emulator-5554 forward --no-rebind tcp:38747 localabstract:sabicord-dev
+node tools/sabi.mjs tree '{"depth":2}'
+node tools/sabi.mjs find '{"selector":"you_bar_notifications_button"}'
+node tools/sabi.mjs patch '{"selector":"you_bar_notifications_button","props":{"opacity":0.5}}'
+node tools/sabi.mjs diagnostics
+```
+
+`tree` takes an optional numeric `root` and caps `depth` at eight. Tree and find results include property names and
+wire tags. A temporary patch expires after 15 seconds. The host restores the original properties on the next UI
+batch. To disable the bridge, remove the device key and the ADB forward, then restart Phoenix.

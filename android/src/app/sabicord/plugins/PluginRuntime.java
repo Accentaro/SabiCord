@@ -15,6 +15,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import app.sabicord.Diagnostics;
+import app.sabicord.bridge.NodeTree;
+import app.sabicord.bridge.PropTable;
 import app.sabicord.theme.Colors;
 import app.sabicord.theme.Stock;
 import app.sabicord.themes.Files;
@@ -39,7 +41,10 @@ public final class PluginRuntime {
     private final List<PluginRepository.Plugin> running = new CopyOnWriteArrayList<>();
     private JsEngine engine;
     private volatile ChatBridge chat;
-    private volatile UiBridge ui;
+    private NodeTree tree;
+    private PropTable props;
+    private Rules rules;
+    private Events events;
     private volatile ChatboxBridge chatbox;
     private volatile Pickers pickers;
     private volatile int messageHooks;
@@ -63,9 +68,12 @@ public final class PluginRuntime {
 
     public void setPickers(Pickers pickers) { this.pickers = pickers; }
 
-    public void setUi(UiBridge ui) {
-        this.ui = ui;
-        ui.setOnButton(callback -> callback(callback, null, null));
+    public void setUi(NodeTree tree, PropTable props, Rules rules, Events events) {
+        this.tree = tree;
+        this.props = props;
+        this.rules = rules;
+        this.events = events;
+        events.setCallback((id, json) -> callback(id, json, null));
     }
 
     /**
@@ -232,10 +240,24 @@ public final class PluginRuntime {
                 ChatBridge bridge = chat;
                 return bridge != null && bridge.insertText(args.getString("text")) ? "true" : "false";
             }
-            case "ui.addButton": {
-                UiBridge bridge = ui;
-                if (bridge == null) throw new IllegalStateException("plugin UI is not available");
-                bridge.addButton(args.getInt("callback"), args.getString("after"), args.getString("icon"), args.optString("label", ""));
+            case "ui.find": {
+                JSONArray matches = new JSONArray();
+                synchronized (tree) {
+                    for (NodeTree.Node node : tree.find(args.getString("selector"))) matches.put(DevBridge.describe(node, props));
+                }
+                return matches.toString();
+            }
+            case "ui.rule":
+                return Integer.toString(rules.register(plugin.id, args.getString("selector"), args.getString("action"),
+                        args.optJSONObject("data"), args.optInt("callback")));
+            case "ui.removeRule":
+                rules.remove(plugin.id, args.getInt("id"));
+                return null;
+            case "ui.on":
+                return Integer.toString(events.listen(plugin.id, args.getString("selector"), args.getString("event"),
+                        args.getInt("callback"), args.optBoolean("intercept")));
+            case "ui.off": {
+                events.remove(plugin.id, args.getInt("id"));
                 return null;
             }
             case "ui.pickColour": {
@@ -265,12 +287,10 @@ public final class PluginRuntime {
                 return null;
             }
             case "navigation.openGuild": {
-                UiBridge bridge = ui;
-                return bridge != null && bridge.openGuild(args.getString("guild")) ? "true" : "false";
+                return events != null && events.openGuild(args.getString("guild")) ? "true" : "false";
             }
             case "navigation.openSettings": {
-                UiBridge bridge = ui;
-                return bridge != null && bridge.openSettings() ? "true" : "false";
+                return events != null && events.openSettings() ? "true" : "false";
             }
             case "log":
                 diagnostics.info("[" + plugin.id + "] " + args.optString("message"));

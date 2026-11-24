@@ -30,6 +30,36 @@ public final class Props {
         entries.add(new Entry(key, tag, Arrays.copyOfRange(source, at, end)));
     }
 
+    public Props set(int key, NodeTree.Property property) {
+        if (property == null) return put(key, 0, new byte[0]);
+        return property.value == null ? this : put(key, property.tag, property.value);
+    }
+
+    public Props setBoolean(int key, boolean value) {
+        return put(key, value ? 2 : 1, new byte[0]);
+    }
+
+    public Props setStringArray(int key, String value) {
+        if (key < 0) return this;
+        byte[] text = value.getBytes(StandardCharsets.UTF_8);
+        byte[] encoded = new byte[9 + text.length];
+        encoded[0] = 1;
+        encoded[4] = 6;
+        for (int i = 0; i < 4; i++) encoded[5 + i] = (byte) (text.length >>> (8 * i));
+        System.arraycopy(text, 0, encoded, 9, text.length);
+        return put(key, 7, encoded);
+    }
+
+    public void merge(Props other) {
+        for (Entry entry : other.entries) put(entry.key, entry.tag, entry.value);
+    }
+
+    public Props setInteger(int key, long value, int tag) {
+        byte[] encoded = new byte[tag == 4 ? 8 : 4];
+        for (int i = 0; i < encoded.length; i++) encoded[i] = (byte) (value >>> (8 * i));
+        return put(key, tag, encoded);
+    }
+
     /** A true flag. */
     public Props setTrue(int key) {
         return key < 0 ? this : put(key, 2, new byte[0]);

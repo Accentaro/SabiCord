@@ -11,8 +11,8 @@ export default plugin<Settings>({
 	start({ jsonStorage, plugin: info }) {
 		const settings = jsonStorage.get()
 		if (settings.showFavorites)
-			ui.addButton({
-				after: 'you_bar_notifications_button',
+			ui.add('you_bar_notifications_button', {
+				clone: true,
 				icon: getAssetByName('StarIcon'),
 				label: 'Favorites',
 				onPress: () => {
@@ -20,8 +20,8 @@ export default plugin<Settings>({
 				},
 			})
 		if (settings.showSettings)
-			ui.addButton({
-				after: 'you_bar_notifications_button',
+			ui.add('you_bar_notifications_button', {
+				clone: true,
 				icon: getAssetByName('SettingsIcon'),
 				label: 'Settings',
 				onPress: () => {

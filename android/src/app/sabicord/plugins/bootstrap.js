@@ -56,6 +56,25 @@
 	/** What `@sabicord/api` exports for plugin `id`. */
 	const hostApi = id => {
 		const entry = loaded[id];
+		const registration = (name, params, removal, handler) => {
+			const callback = handler && register(id, handler);
+			let rule;
+			try {
+				rule = call(name, { ...params, plugin: id, callback });
+			} catch (error) {
+				delete callbacks[callback];
+				throw error;
+			}
+			const dispose = () => {
+				call(removal, { plugin: id, id: rule });
+				delete callbacks[callback];
+				remove(entry.cleanups, dispose);
+			};
+			entry.cleanups.push(dispose);
+			return dispose;
+		};
+		const rule = (selector, action, data, handler) =>
+			registration('ui.rule', { selector, action, data }, 'ui.removeRule', handler);
 		return {
 			info: info(id),
 			cleanup: fn => entry.cleanups.push(fn),
@@ -89,12 +108,18 @@
 				openSettings: () => call('navigation.openSettings', {}) === true,
 			},
 			ui: {
+				find: selector => call('ui.find', { plugin: id, selector }),
+				patch: (selector, props) => rule(selector, 'patch', props),
+				hide: selector => rule(selector, 'hide'),
+				add: (selector, { onPress, ...element }) => rule(selector, 'add', element, onPress),
+				on: (selector, event, handler, options) =>
+					registration('ui.on', { selector, event, intercept: options?.intercept }, 'ui.off', handler),
 				/**
 				 * A button cloned from the node with semantic id `after` and placed after it: same look, `icon` (a
 				 * `res://ic_mana_*` uri) and `label`. `onPress` runs on the plugin thread.
 				 */
 				addButton({ after, icon, label, onPress }) {
-					call('ui.addButton', { plugin: id, callback: register(id, onPress), after, icon, label });
+					return rule(after, 'add', { clone: true, icon, label }, onPress);
 				},
 				/** Opens the colour picker on the current colour (0xRRGGBB); onSelect gets the chosen one. */
 				showColourPicker: (colour, onSelect) => call('ui.pickColour', { plugin: id, callback: register(id, onSelect, true), colour }),
@@ -191,6 +216,25 @@
 			const entry = loaded[id];
 			if (typeof entry.definition.start !== 'function') return;
 			entry.definition.start({ plugin: info(id), cleanup: fn => entry.cleanups.push(fn) });
+		},
+
+		stop(id) {
+			const entry = loaded[id];
+			if (!entry) return;
+			for (const dispose of entry.cleanups.splice(0).reverse()) {
+				try {
+					dispose();
+				} catch (error) {
+					report(id, error);
+				}
+			}
+			for (const item of beforeSend.filter(item => item.id === id)) remove(beforeSend, item);
+			for (const item of deferred.filter(item => item.id === id)) remove(deferred, item);
+			for (const callback of Object.keys(callbacks)) {
+				if (callbacks[callback].id === id) delete callbacks[callback];
+			}
+			delete pageCallbacks[id];
+			delete loaded[id];
 		},
 
 		runDeferred() {
