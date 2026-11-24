@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 
 import app.sabicord.bridge.Batch;
 import app.sabicord.bridge.HostViews;
@@ -77,6 +78,7 @@ public final class Rules implements OpVisitor {
     private Map<Integer, Map<Integer, Object>> activePatches = new HashMap<>();
     private Map<Integer, List<Integer>> activeLists = new HashMap<>();
     private int nextRule;
+    private BiConsumer<String, String> missing;
 
     public Rules(NodeTree tree, PropTable props, Events events) {
         this.tree = tree;
@@ -87,6 +89,8 @@ public final class Rules implements OpVisitor {
     }
 
     public void apply(HostViews views) { motion.apply(views); }
+
+    public void setMissingReporter(BiConsumer<String, String> report) { missing = report; }
 
     public int register(String owner, TreeSelector selector, String action, JSONObject data, JSONObject options) {
         Map<Integer, RuleValues.Value> patch = Collections.emptyMap();
@@ -153,7 +157,12 @@ public final class Rules implements OpVisitor {
             Set<Integer> hidden = new HashSet<>();
             for (Rule rule : rules.values()) {
                 Set<Integer> live = new HashSet<>();
-                for (NodeTree.Node node : rule.selector.find(tree)) {
+                List<NodeTree.Node> matches = rule.selector.find(tree);
+                if (matches.isEmpty() && missing != null) {
+                    String target = rule.selector.unresolved(tree);
+                    if (target != null) missing.accept(rule.owner, target);
+                }
+                for (NodeTree.Node node : matches) {
                     if (!rule.patch.isEmpty()) {
                         patches.computeIfAbsent(node.id, ignored -> new LinkedHashMap<>()).putAll(RuleValues.resolve(rule.patch, node));
                         if (rule.slide != null) slides.put(node.id, rule.slide);
@@ -237,7 +246,7 @@ public final class Rules implements OpVisitor {
 
     private void append(Rule rule, NodeTree.Node node, Set<Integer> live, Map<Integer, List<Integer>> lists, OpWriter ops) {
         Templates.Element element = rule.element;
-        int parent = element.cloneAnchor ? node.parent : node.id;
+        int parent = element.sibling ? node.parent : node.id;
         if (tree.get(parent) == null || !element.ready(node)) return;
         NodeTree.Node source = templates.source(element, node);
         if (element.template != null && source == null) return;

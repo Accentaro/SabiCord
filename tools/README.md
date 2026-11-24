@@ -6,6 +6,8 @@
 | `theme-pack.mjs <plugin> <tokens.json> <out.zip> [--phoenix f]` | Turns a Valenced theme plugin into a Sabicord theme package. |
 | `gen-stock-colors.mjs <tokens.json>` | Regenerates `android/.../theme/StockColors.java` from Valenced-Theme-Keys. |
 | `gen-props.mjs` | Generates the public Phoenix property types from the running app's names and observed wire tags. |
+| `capture-surfaces.mjs --build=357200` | Captures the surface catalog and generates the public TypeScript selectors. |
+| `capture-surfaces.mjs --check` | Checks every surface and slot against the running app. Visit a server or DM chat, then open Discord Settings before running it. |
 
 ## Developer bridge
 

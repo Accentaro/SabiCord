@@ -1,0 +1,9 @@
+{
+	"format": 1,
+	"id": "dev.sabicord.surface-sample",
+	"name": "Surface Sample",
+	"description": "Adds a shortcut to the Guild bar and adjusts the You bar opacity.",
+	"version": "1.0.0",
+	"dependencies": { "sabicord.api": { "version": ">=2 <3" } },
+	"dist": { "script": "index.js" }
+}

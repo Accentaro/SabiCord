@@ -91,7 +91,7 @@ export interface ButtonOptions {
 	onPress(): void
 }
 
-export type UiSelector = string | { id: string; parents?: number; path?: readonly number[] }
+export type UiSelector = string | { id: string; parents?: number; path?: readonly number[]; type?: string }
 
 export type UiReference =
 	| { from: UiSelector; prop: string; nonEmpty: true }
@@ -123,6 +123,7 @@ export type UiElement = {
 	id?: string
 	label?: string
 	required?: UiValue
+	sibling?: boolean
 	visible?: UiValue
 	motion?: AnimationOptions
 	onPress?(): void

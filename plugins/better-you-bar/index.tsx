@@ -1,4 +1,6 @@
-import { definePluginSettings, getAssetByName, navigation, plugin, ui } from '@sabicord/api'
+import { definePluginSettings, navigation, plugin } from '@sabicord/api'
+import { IconButton } from '@sabicord/ui/components'
+import { YouBar } from '@sabicord/ui/surfaces'
 
 // Port of Benjii's Valenced plugin. Valenced wraps the You bar's notifications button in React; on Sabicord the
 // buttons are cloned from it (so they match the theme) and placed after it. Local favorites patched Discord's JS
@@ -13,23 +15,19 @@ export default plugin({
 		const refresh = () => {
 			for (const remove of buttons.splice(0)) remove()
 			if (settings.showFavorites)
-				buttons.push(ui.add('you_bar_notifications_button', {
-					clone: true,
-					icon: getAssetByName('StarIcon'),
-					label: 'Favorites',
-					onPress: () => {
+				buttons.push(YouBar.add(
+					<IconButton icon="StarIcon" label="Favorites" onPress={() => {
 						if (!navigation.openGuild('@favorites')) info.reportError('Favorites is not on the server list.')
-					},
-				}))
+					}} />,
+					{ after: 'notifications' },
+				))
 			if (settings.showSettings)
-				buttons.push(ui.add('you_bar_notifications_button', {
-					clone: true,
-					icon: getAssetByName('SettingsIcon'),
-					label: 'Settings',
-					onPress: () => {
+				buttons.push(YouBar.add(
+					<IconButton icon="SettingsIcon" label="Settings" onPress={() => {
 						if (!navigation.openSettings()) info.reportError('Settings could not be opened.')
-					},
-				}))
+					}} />,
+					{ after: 'notifications' },
+				))
 		}
 		refresh()
 		onSettingsChange(refresh)

@@ -1,1 +1,1 @@
-export { Animation, animate } from '../../sabicord-api/src/animation'
+export { Animation, animate } from '@sabicord/api'

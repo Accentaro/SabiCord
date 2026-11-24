@@ -35,6 +35,7 @@ const API_MODULES = {
 	'@sabicord/api/jsx-runtime': join(apiSource, 'jsx-runtime.ts'),
 	'@sabicord/ui/components': join(uiSource, 'components.ts'),
 	'@sabicord/ui/motion': join(uiSource, 'motion.ts'),
+	'@sabicord/ui/surfaces': join(uiSource, 'surfaces.ts'),
 }
 const bundle = await rolldown({
 	input: entry,

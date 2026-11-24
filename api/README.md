@@ -23,6 +23,15 @@ background layer. Pass the path returned by `ui.pickImage` for an image.
 `PhoenixProps` lists properties from the running build and the types of their observed wire values. Regenerate it
 with `node tools/gen-props.mjs` after visiting the relevant screens with the developer bridge enabled.
 
+## Surfaces
+
+Import `GuildBar`, `YouBar`, `ChatInput`, `ChatHeader` or `Settings` from `@sabicord/ui/surfaces`. Each
+surface provides `add`, `patch`, `hide`, `decorate`, `on` and named `slots`. Pass a slot name as
+`{ after: slot }` to append alongside that slot in its parent. The slot also exposes the same methods directly.
+`ChatInput.slots.send` targets the action slot that holds Send or Record Voice Message.
+
+The surface sample in `samples/surfaces` adds an icon to the Guild bar and adjusts the You bar's opacity.
+
 ## Plugin settings
 
 Declare fields once with `definePluginSettings`. The declaration supplies saved defaults, typed values and a

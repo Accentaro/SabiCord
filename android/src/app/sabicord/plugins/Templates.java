@@ -25,7 +25,7 @@ final class Templates {
 
     static final class Element {
         final String type, icon, label, semanticId, text;
-        final boolean cloneAnchor;
+        final boolean cloneAnchor, sibling;
         final TreeSelector template;
         final List<Element> children = new ArrayList<>();
         final Map<Integer, RuleValues.Value> props;
@@ -36,6 +36,7 @@ final class Templates {
         Element(JSONObject descriptor, RuleValues values) {
             type = descriptor.optString("type");
             cloneAnchor = descriptor.optBoolean("clone");
+            sibling = cloneAnchor || descriptor.optBoolean("sibling");
             template = descriptor.has("template") ? new TreeSelector(descriptor.opt("template")) : null;
             if (!cloneAnchor && template == null && !TYPES.contains(type)) throw new IllegalArgumentException("unknown UI element");
             icon = descriptor.optString("icon");

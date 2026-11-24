@@ -1,0 +1,108 @@
+{
+	"build": 357200,
+	"surfaces": {
+		"GuildBar": {
+			"match": {
+				"selector": {
+					"id": "navigation.messages",
+					"parents": 3
+				},
+				"type": "stack"
+			},
+			"slots": {
+				"messages": {
+					"selector": "navigation.messages",
+					"type": "stack"
+				}
+			}
+		},
+		"YouBar": {
+			"match": {
+				"selector": {
+					"id": "you_bar_notifications_button",
+					"parents": 3
+				},
+				"type": "stack"
+			},
+			"slots": {
+				"profile": {
+					"selector": "you_bar_profile_button",
+					"type": "stack"
+				},
+				"notifications": {
+					"selector": "you_bar_notifications_button",
+					"type": "view"
+				}
+			}
+		},
+		"ChatInput": {
+			"match": {
+				"selector": {
+					"id": "composer",
+					"parents": 6
+				},
+				"type": "view"
+			},
+			"slots": {
+				"attachments": {
+					"selector": "composer.attachments",
+					"type": "stack"
+				},
+				"composer": {
+					"selector": "composer",
+					"type": "input"
+				},
+				"gift": {
+					"selector": "composer.gift",
+					"type": "view"
+				},
+				"expressions": {
+					"selector": "composer.expressions",
+					"type": "view"
+				},
+				"send": {
+					"selector": {
+						"id": "composer",
+						"parents": 4,
+						"path": [
+							1
+						]
+					},
+					"type": "stack"
+				}
+			}
+		},
+		"ChatHeader": {
+			"match": {
+				"selector": {
+					"id": "chat-body",
+					"parents": 1,
+					"path": [
+						0
+					]
+				},
+				"type": "stack"
+			},
+			"slots": {}
+		},
+		"Settings": {
+			"match": {
+				"selector": {
+					"id": "settings.row.account",
+					"parents": 4
+				},
+				"type": "scroll"
+			},
+			"slots": {
+				"account": {
+					"selector": "settings.row.account",
+					"type": "view"
+				},
+				"appearance": {
+					"selector": "settings.row.appearance",
+					"type": "view"
+				}
+			}
+		}
+	}
+}

@@ -1,5 +1,5 @@
 import { getAssetByName } from './icons'
-import type { Element, Node, UiElement, UiSelector } from './types'
+import type { Element, Node, UiElement, UiProps, UiSelector } from './types'
 
 export type TextVariant = 'text-md/semibold' | 'text-md/normal' | 'text-sm/normal' | 'text-xs/normal'
 export type TextColor = 'text-default' | 'text-muted' | 'text-brand' | 'text-feedback-critical'
@@ -42,6 +42,7 @@ interface RowProps {
 	/** A name from `getAssetByName`. */
 	icon?: string
 	template?: UiSelector
+	layout?: UiProps
 }
 export interface TableRowProps extends RowProps {
 	/** A `Swatch` or `Thumbnail` shown at the right. */
@@ -118,6 +119,7 @@ function nativeRow(props: TableRowProps, fallback: UiSelector, replaceText = tru
 		template: props.template ?? fallback,
 		label: props.label,
 		replaceText: replaceText ? props.label : undefined,
+		props: props.layout,
 		icon: props.icon && getAssetByName(props.icon),
 		onPress: props.onPress,
 	}

@@ -8,7 +8,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -40,6 +42,7 @@ public final class PluginRuntime {
     private final ExecutorService thread = Executors.newSingleThreadExecutor(task -> new Thread(task, "sabicord-plugins"));
     private final List<ThemePackage> packages = new CopyOnWriteArrayList<>();
     private final List<PluginRepository.Plugin> running = new CopyOnWriteArrayList<>();
+    private final Map<String, Set<String>> missingSelectors = new ConcurrentHashMap<>();
     private JsEngine engine;
     private volatile ChatBridge chat;
     private NodeTree tree;
@@ -73,7 +76,18 @@ public final class PluginRuntime {
         this.rules = rules;
         this.events = events;
         this.decorate = decorate;
+        rules.setMissingReporter(this::missingSelector);
         events.setCallback((id, json) -> callback(id, json, null));
+    }
+
+    private void missingSelector(String plugin, String selector) {
+        if (missingSelectors.computeIfAbsent(plugin, ignored -> ConcurrentHashMap.newKeySet()).add(selector)) {
+            diagnostics.info("[" + plugin + "] UI selector not found: " + selector);
+        }
+    }
+
+    public Set<String> missingSelectors(String plugin) {
+        return missingSelectors.getOrDefault(plugin, java.util.Collections.emptySet());
     }
 
     /**

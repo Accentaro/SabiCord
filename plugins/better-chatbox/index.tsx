@@ -1,13 +1,13 @@
 import { plugin, ui } from '@sabicord/api'
 import type { UiElement, UiReference, UiSelector, UiValue } from '@sabicord/api'
 import { Animation, animate } from '@sabicord/ui/motion'
+import { ChatInput } from '@sabicord/ui/surfaces'
 import SettingsComponent, { schema } from './settings'
 import type { Settings } from './settings'
 
 // Port of LampDelivery's BetterChatbox. The paths follow the composer and You bar on Phoenix 357200.
 const profile = 'you_bar_profile_button'
 const profileImages: UiSelector = { id: profile, parents: 1, path: [2] }
-const box: UiSelector = { id: 'composer', parents: 6 }
 const avatarLayer: UiSelector = { id: 'composer', parents: 7 }
 const row: UiSelector = { id: 'composer', parents: 4 }
 const typing: UiReference = { from: 'composer', prop: 'value', nonEmpty: true }
@@ -82,9 +82,9 @@ export default plugin({
 		const update = (settings: Settings) => {
 			clear()
 			if (settings.background === 'colour')
-				rules.push(ui.decorate(box, { color: settings.backgroundColour, dim: settings.dim }))
+				rules.push(ChatInput.decorate({ color: settings.backgroundColour, dim: settings.dim }))
 			if (settings.background === 'image' && settings.backgroundImage)
-				rules.push(ui.decorate(box, { image: settings.backgroundImage, dim: settings.dim, blur: settings.blur }))
+				rules.push(ChatInput.decorate({ image: settings.backgroundImage, dim: settings.dim, blur: settings.blur }))
 			if (!settings.showAvatar) return
 			const visible: UiValue = settings.collapseWhileTyping ? { when: typing, then: false, else: true } : true
 			rules.push(

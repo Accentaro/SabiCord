@@ -311,6 +311,9 @@ public final class ThemesPage {
             String kind = plugin.sabicord ? "" : "Valenced plugin: its themes and packs work, the rest needs Valenced.";
             if (!details.isEmpty()) texts.addView(ui.text(details.trim(), 12, ui.regular, ui.muted), ui.fill(6));
             if (!kind.isEmpty()) texts.addView(ui.text(kind, 12, ui.regular, ui.muted), ui.fill(2));
+            for (String selector : runtime.missingSelectors(plugin.id)) {
+                texts.addView(ui.text("UI selector not found: " + selector, 12, ui.regular, ui.critical), ui.fill(2));
+            }
             if (plugins.isEnabled(plugin.id) != running.contains(plugin.id)) {
                 texts.addView(ui.text("Restart to " + (plugins.isEnabled(plugin.id) ? "load" : "unload") + " it.", 12, ui.medium, ui.brand), ui.fill(4));
             }

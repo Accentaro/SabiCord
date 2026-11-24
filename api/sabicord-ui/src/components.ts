@@ -1,1 +1,1 @@
-export * from '../../sabicord-api/src/components'
+export * from '@sabicord/api/components'
