@@ -22,7 +22,19 @@ const sources = {
 	},
 	ChatHeader: {
 		match: { id: 'chat-body', parents: 1, path: [0] },
-		slots: {},
+		slots: { channel: 'dm.header', channelName: { id: 'dm.header', path: [0, 0, 1] } },
+	},
+	ChannelList: {
+		match: 'channel-list-panel',
+		slots: {
+			channel: { id: 'navigation.channel', family: true },
+			channelName: { id: 'navigation.channel', family: true, path: [0, 1] },
+			categoryName: { id: 'navigation.category', family: true, path: [0, 0] },
+		},
+	},
+	ChannelDetails: {
+		match: 'channel.details',
+		slots: { channelName: { id: 'channel.details', path: [0, 1, 0, 0, 1, 0] } },
 	},
 	Settings: {
 		match: { id: 'settings.row.account', parents: 4 },
@@ -30,8 +42,17 @@ const sources = {
 	},
 	Profile: {
 		match: 'you-root',
-		slots: { badges: 'you-banner-color', sections: { id: 'you-scroll', path: [0, 0] } },
+		slots: {
+			badges: 'you-banner-color',
+			content: 'you-scroll',
+			sections: { id: 'you-scroll', path: [0, 0] },
+			quests: { id: 'you-nav', path: [1, 0] },
+			shop: { id: 'you-nav', path: [1, 1] },
+			nitro: { id: 'you-nav', path: [1, 2] },
+			orbsBalance: 'orbs-balance',
+		},
 	},
+	MemberProfile: { match: 'profile-scroll', slots: {} },
 }
 
 const file = new URL('../api/surfaces.json', import.meta.url)

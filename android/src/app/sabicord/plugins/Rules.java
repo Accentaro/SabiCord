@@ -30,22 +30,40 @@ import app.sabicord.theme.CompiledTheme;
 
 /** Applies plugin rules to the host's copy of a batch. The tree always reflects the guest's own ops. */
 public final class Rules implements OpVisitor {
+    private static final class ChildLimit {
+        final TreeSelector source;
+        final int maximum;
+        final String childType;
+
+        ChildLimit(JSONObject data) {
+            source = new TreeSelector(data.opt("children"));
+            maximum = data.optInt("maximum", -1);
+            childType = data.optString("childType");
+            if (maximum < 0) throw new IllegalArgumentException("expected a non-negative child count");
+        }
+    }
+
     private static final class Rule {
         final String owner;
         final TreeSelector selector;
-        final boolean hide;
+        final boolean hide, replace, fitScroll;
         final Map<Integer, RuleValues.Value> patch;
         final Templates.Element element;
         final Slide slide;
+        final ChildLimit childLimit;
         final Map<Integer, Templates.Copy> copies = new HashMap<>();
 
-        Rule(String owner, TreeSelector selector, boolean hide, Map<Integer, RuleValues.Value> patch, Templates.Element element, Slide slide) {
+        Rule(String owner, TreeSelector selector, boolean hide, boolean replace, boolean fitScroll, Map<Integer, RuleValues.Value> patch,
+                Templates.Element element, Slide slide, ChildLimit childLimit) {
             this.owner = owner;
             this.selector = selector;
             this.hide = hide;
+            this.replace = replace;
+            this.fitScroll = fitScroll;
             this.patch = patch;
             this.element = element;
             this.slide = slide;
+            this.childLimit = childLimit;
         }
     }
 
@@ -70,6 +88,15 @@ public final class Rules implements OpVisitor {
         }
     }
 
+    private static final class Exclusion {
+        final String owner, semantic;
+
+        Exclusion(String owner, String semantic) {
+            this.owner = owner;
+            this.semantic = semantic;
+        }
+    }
+
     private final NodeTree tree;
     private final Events events;
     private final Diagnostics diagnostics;
@@ -77,8 +104,12 @@ public final class Rules implements OpVisitor {
     private final Templates templates;
     private final OwnedControls controls;
     private final Motion motion = new Motion();
+    private final ScrollViewport scrollViewport = new ScrollViewport(this::refresh);
+    private final int maxHeight;
+    private volatile Set<Integer> fittedScrolls = Collections.emptySet();
     private final Set<Integer> omitted = new HashSet<>();
     private final Map<Integer, Rule> rules = new LinkedHashMap<>();
+    private final Map<Integer, Exclusion> exclusions = new LinkedHashMap<>();
     private final List<Templates.Copy> retired = new ArrayList<>();
     private final Set<Integer> changed = new HashSet<>();
     private final Set<Integer> childLists = new HashSet<>();
@@ -95,6 +126,7 @@ public final class Rules implements OpVisitor {
         this.tree = tree;
         this.events = events;
         this.diagnostics = diagnostics;
+        maxHeight = props.id("maxHeight");
         values = new RuleValues(tree, props);
         for (String name : new String[] {"accessibilityActions", "accessibilityId", "longPressHaptic", "worklet",
                 "panWorklet", "panWorkletAxis", "viewMotion", "portalSlot", "on"}) omitted.add(props.id(name));
@@ -103,6 +135,7 @@ public final class Rules implements OpVisitor {
     }
 
     public void apply(HostViews views, CompiledTheme theme) {
+        scrollViewport.apply(views, fittedScrolls);
         motion.apply(views);
         controls.apply(views, theme);
     }
@@ -139,17 +172,31 @@ public final class Rules implements OpVisitor {
     public int register(String owner, TreeSelector selector, String action, JSONObject data, JSONObject options) {
         Map<Integer, RuleValues.Value> patch = Collections.emptyMap();
         Templates.Element element = null;
+        ChildLimit childLimit = null;
         switch (action) {
             case "patch":
-                patch = values.compile(data);
+            case "rewriteText":
+            case "copyColor":
+                if (action.equals("patch")) patch = values.compile(data);
+                else if (action.equals("rewriteText")) patch = values.compileText(data);
+                else patch = values.copyColor(data);
                 for (int key : patch.keySet()) {
                     if (omitted.contains(key)) throw new IllegalArgumentException("unsupported property");
                 }
                 break;
+            case "hideIfChildCountAtMost":
+                if (data == null) throw new IllegalArgumentException("expected a child count condition");
+                childLimit = new ChildLimit(data);
+                break;
             case "hide":
+            case "fitScrollViewport":
                 break;
             case "add":
+            case "replace":
                 element = new Templates.Element(data, values);
+                if ("replace".equals(action) && (element.template == null || element.sibling)) {
+                    throw new IllegalArgumentException("replacement requires a template and destination group");
+                }
                 break;
             default:
                 throw new IllegalArgumentException("unknown UI rule");
@@ -158,17 +205,30 @@ public final class Rules implements OpVisitor {
         Slide slide = slideOptions == null ? null : new Slide(slideOptions, values);
         synchronized (tree) {
             int id = ++nextRule;
-            rules.put(id, new Rule(owner, selector, action.equals("hide"), patch, element, slide));
+            rules.put(id, new Rule(owner, selector, action.equals("hide"), action.equals("replace"),
+                    action.equals("fitScrollViewport"), patch, element, slide, childLimit));
             return id;
         }
     }
 
     public void remove(String owner, int id) {
         synchronized (tree) {
+            Exclusion exclusion = exclusions.get(id);
+            if (exclusion != null && exclusion.owner.equals(owner)) exclusions.remove(id);
             Rule rule = rules.get(id);
             if (rule == null || !rule.owner.equals(owner)) return;
             retired.addAll(rule.copies.values());
             rules.remove(id);
+        }
+    }
+
+    /** Temporarily suspend an owner's presentation rules while a native scene is present. */
+    public int excludeWhile(String owner, String semantic) {
+        if (semantic.isEmpty()) throw new IllegalArgumentException("expected a native scene id");
+        synchronized (tree) {
+            int id = ++nextRule;
+            exclusions.put(id, new Exclusion(owner, semantic));
+            return id;
         }
     }
 
@@ -193,18 +253,48 @@ public final class Rules implements OpVisitor {
     @Override
     public void end(Batch batch) {
         try {
-            if (rules.isEmpty() && activePatches.isEmpty() && activeLists.isEmpty() && retired.isEmpty()) return;
+            Set<Integer> fitted = null;
+            if (rules.isEmpty() && activePatches.isEmpty() && activeLists.isEmpty() && retired.isEmpty()) {
+                fittedScrolls = Collections.emptySet();
+                return;
+            }
             OpWriter ops = new OpWriter();
             Map<Integer, Map<Integer, Object>> patches = new HashMap<>();
             Map<Integer, Slide> slides = new HashMap<>();
             Map<Integer, List<Integer>> lists = new LinkedHashMap<>();
             Set<Integer> hidden = new HashSet<>();
+            Map<Rule, List<NodeTree.Node>> insertions = new LinkedHashMap<>();
+            Map<ChildLimit, List<NodeTree.Node>> childLimits = null;
+            Set<String> excluded = exclusions.isEmpty() ? Collections.emptySet() : new HashSet<>();
+            for (Exclusion exclusion : exclusions.values()) {
+                if (!tree.find(exclusion.semantic).isEmpty()) excluded.add(exclusion.owner);
+            }
             for (Rule rule : rules.values()) {
-                Set<Integer> live = new HashSet<>();
-                List<NodeTree.Node> matches = rule.selector.find(tree);
-                if (matches.isEmpty() && missing != null) {
+                boolean suspended = excluded.contains(rule.owner);
+                List<NodeTree.Node> matches = suspended ? Collections.emptyList() : rule.selector.find(tree);
+                if (rule.fitScroll) {
+                    if (matches.size() == 1 && maxHeight >= 0 && "scroll".equals(matches.get(0).type)) {
+                        NodeTree.Node node = matches.get(0);
+                        if (fitted == null) fitted = new HashSet<>();
+                        fitted.add(node.id);
+                        Double limit = scrollViewport.limit(node.id);
+                        if (limit != null) {
+                            double cap = Math.min(limit, node.decimal(maxHeight, Float.POSITIVE_INFINITY));
+                            patches.computeIfAbsent(node.id, ignored -> new LinkedHashMap<>()).put(maxHeight, cap);
+                        }
+                    }
+                    continue;
+                }
+                if (!suspended && matches.isEmpty() && missing != null) {
                     String target = rule.selector.unresolved(tree);
                     if (target != null) missing.accept(rule.owner, target);
+                }
+                if (rule.childLimit != null) {
+                    if (!matches.isEmpty()) {
+                        if (childLimits == null) childLimits = new LinkedHashMap<>();
+                        childLimits.put(rule.childLimit, matches);
+                    }
+                    continue;
                 }
                 for (NodeTree.Node node : matches) {
                     if (!rule.patch.isEmpty()) {
@@ -215,20 +305,30 @@ public final class Rules implements OpVisitor {
                         lists.computeIfAbsent(node.parent, ignored -> new ArrayList<>());
                         hidden.add(node.id);
                     }
-                    if (rule.element != null) append(rule, node, live, lists, ops);
                 }
-                rule.copies.entrySet().removeIf(entry -> {
-                    if (live.contains(entry.getKey())) return false;
-                    retired.add(entry.getValue());
+                if (rule.element != null)
+                    insertions.put(rule, rule.replace && matches.size() != 1 ? Collections.emptyList() : matches);
+            }
+            values.hiddenSources = hidden;
+            for (Map.Entry<Rule, List<NodeTree.Node>> entry : insertions.entrySet()) {
+                Rule rule = entry.getKey();
+                Set<Integer> live = new HashSet<>();
+                for (NodeTree.Node node : entry.getValue()) append(rule, node, live, lists, hidden, ops);
+                rule.copies.entrySet().removeIf(copy -> {
+                    if (live.contains(copy.getKey())) return false;
+                    retired.add(copy.getValue());
                     return true;
                 });
             }
+            fittedScrolls = fitted == null ? Collections.emptySet() : fitted;
             applyPatches(patches, slides, ops);
+            if (childLimits != null) applyChildLimits(childLimits, lists, hidden);
             applyLists(lists, hidden, ops);
             for (Templates.Copy copy : retired) templates.delete(copy, ops);
             retired.clear();
             if (!ops.isEmpty()) batch.append(ops);
         } finally {
+            values.hiddenSources = Collections.emptySet();
             changed.clear();
             childLists.clear();
         }
@@ -260,6 +360,29 @@ public final class Rules implements OpVisitor {
         activePatches = patches;
     }
 
+    private void applyChildLimits(Map<ChildLimit, List<NodeTree.Node>> limits, Map<Integer, List<Integer>> lists,
+            Set<Integer> hidden) {
+        List<NodeTree.Node> collapsed = new ArrayList<>();
+        for (Map.Entry<ChildLimit, List<NodeTree.Node>> entry : limits.entrySet()) {
+            ChildLimit limit = entry.getKey();
+            List<NodeTree.Node> sources = limit.source.find(tree);
+            if (sources.size() != 1) continue;
+            NodeTree.Node source = sources.get(0);
+            int count = lists.getOrDefault(source.id, Collections.emptyList()).size();
+            for (int child : source.children) {
+                NodeTree.Node candidate = tree.get(child);
+                if (!hidden.contains(child) && (limit.childType.isEmpty()
+                        || (candidate != null && limit.childType.equals(candidate.type)))) count++;
+            }
+            if (count <= limit.maximum) collapsed.addAll(entry.getValue());
+        }
+        for (NodeTree.Node node : collapsed) {
+            if (node.parent == 0) continue;
+            lists.computeIfAbsent(node.parent, ignored -> new ArrayList<>());
+            hidden.add(node.id);
+        }
+    }
+
     private void applyLists(Map<Integer, List<Integer>> lists, Set<Integer> hidden, OpWriter ops) {
         for (Map.Entry<Integer, List<Integer>> entry : lists.entrySet()) {
             NodeTree.Node parent = tree.get(entry.getKey());
@@ -288,11 +411,19 @@ public final class Rules implements OpVisitor {
         activeLists = lists;
     }
 
-    private void append(Rule rule, NodeTree.Node node, Set<Integer> live, Map<Integer, List<Integer>> lists, OpWriter ops) {
+    private void append(Rule rule, NodeTree.Node node, Set<Integer> live, Map<Integer, List<Integer>> lists,
+            Set<Integer> hidden, OpWriter ops) {
         Templates.Element element = rule.element;
         int parent = element.sibling ? node.parent : node.id;
         if (tree.get(parent) == null || !element.ready(node)) return;
-        NodeTree.Node source = templates.source(element, node);
+        NodeTree.Node source;
+        if (rule.replace) {
+            List<NodeTree.Node> sources = element.template.find(tree);
+            if (sources.size() != 1 || sources.get(0).parent == 0) return;
+            source = sources.get(0);
+        } else {
+            source = templates.source(element, node);
+        }
         if (element.template != null && source == null) return;
         int templateId = source == null ? 0 : source.id;
         Templates.Copy copy = rule.copies.get(node.id);
@@ -309,5 +440,9 @@ public final class Rules implements OpVisitor {
         }
         live.add(node.id);
         lists.computeIfAbsent(parent, ignored -> new ArrayList<>()).add(copy.ids.get(0));
+        if (rule.replace) {
+            lists.computeIfAbsent(source.parent, ignored -> new ArrayList<>());
+            hidden.add(source.id);
+        }
     }
 }

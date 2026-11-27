@@ -15,6 +15,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 import app.sabicord.Diagnostics;
 import app.sabicord.bridge.NodeTree;
@@ -38,12 +40,15 @@ public final class PluginRuntime {
     private static final int START_TIMEOUT_MS = 1500;
 
     private final PluginRepository repository;
+    private PluginRepository.Plugin loading;
     private final Diagnostics diagnostics;
     private final ExecutorService thread = Executors.newSingleThreadExecutor(task -> new Thread(task, "sabicord-plugins"));
     private final List<ThemePackage> packages = new CopyOnWriteArrayList<>();
     private final List<PluginRepository.Plugin> running = new CopyOnWriteArrayList<>();
     private final Map<String, Set<String>> missingSelectors = new ConcurrentHashMap<>();
     private final Gateway gateway = new Gateway((id, json) -> callback(id, json, null));
+    private final Map<Integer, String> classicTyping = new ConcurrentHashMap<>();
+    private int nextClassicTypingRule;
     private final CachedStores stores;
     private JsEngine engine;
     private volatile ChatBridge chat;
@@ -54,6 +59,8 @@ public final class PluginRuntime {
     private Events events;
     private Decorate decorate;
     private volatile Pickers pickers;
+    private volatile BiConsumer<PluginRepository.Plugin, Integer> settingsOpener;
+    private volatile Consumer<String> settingsCloser;
     private volatile int messageHooks;
 
     public PluginRuntime(PluginRepository repository, File storeRoot, Diagnostics diagnostics) {
@@ -77,12 +84,34 @@ public final class PluginRuntime {
 
     public void inspectGateway(byte[] frame) { gateway.inspect(frame); }
 
+    public byte[] rewriteIncomingTyping(byte[] frame) {
+        return classicTyping.isEmpty() ? null : TypingPresentation.rewrite(frame);
+    }
+
     public byte[] filterCommands(byte[] frame) {
         Commands available = commands;
         return available == null ? null : available.filter(frame);
     }
 
     public void setPickers(Pickers pickers) { this.pickers = pickers; }
+
+    private String firstText(NodeTree.Node node, int key, int depth) {
+        if (node == null || depth > 8) return null;
+        if ("text".equals(node.type)) {
+            String value = node.string(key);
+            if (value != null && !value.trim().isEmpty()) return value;
+        }
+        for (int child : node.children) {
+            String title = firstText(tree.get(child), key, depth + 1);
+            if (title != null) return title;
+        }
+        return null;
+    }
+
+    public void setSettingsPresentation(BiConsumer<PluginRepository.Plugin, Integer> opener, Consumer<String> closer) {
+        settingsOpener = opener;
+        settingsCloser = closer;
+    }
 
     public void setUi(NodeTree tree, PropTable props, Rules rules, Events events, Decorate decorate) {
         this.tree = tree;
@@ -171,12 +200,11 @@ public final class PluginRuntime {
         run(() -> {
             engine = new JsEngine(this::host);
             engine.eval(Bootstrap.SOURCE, "bootstrap.js", LOAD_TIMEOUT_MS);
-            String raw = rawPalette();
             for (PluginRepository.Plugin plugin : enabled) {
                 try {
-                    engine.eval("__sabicord.load(" + JSONObject.quote(plugin.id) + ")", plugin.id, LOAD_TIMEOUT_MS);
+                    loadDefinition(plugin);
                     running.add(plugin);
-                    String groups = engine.eval("__sabicord.preInit(" + JSONObject.quote(plugin.id) + ", " + raw + ")", plugin.id, LOAD_TIMEOUT_MS);
+                    String groups = engine.eval("__sabicord.preInit(" + JSONObject.quote(plugin.id) + ")", plugin.id, LOAD_TIMEOUT_MS);
                     if (groups != null) packages.add(packageOf(plugin, new JSONObject(groups)));
                 } catch (Throwable error) {
                     diagnostics.error("plugin " + plugin.id + " failed to load", error);
@@ -237,17 +265,29 @@ public final class PluginRuntime {
     }
 
     private void unload(String id) {
+        Consumer<String> closer = settingsCloser;
+        if (closer != null) closer.accept(id);
         engine.eval("__sabicord.stop(" + JSONObject.quote(id) + ")", id, START_TIMEOUT_MS);
+        classicTyping.values().removeIf(id::equals);
         running.removeIf(plugin -> plugin.id.equals(id));
         packages.removeIf(pack -> pack.id.equals(id));
         missingSelectors.remove(id);
     }
 
+    private void loadDefinition(PluginRepository.Plugin plugin) {
+        loading = plugin;
+        try {
+            engine.eval("__sabicord.load(" + JSONObject.quote(plugin.id) + ")", plugin.id, LOAD_TIMEOUT_MS);
+        } finally {
+            loading = null;
+        }
+    }
+
     private void loadAndStart(PluginRepository.Plugin plugin) throws Exception {
         if (running.stream().anyMatch(current -> current.id.equals(plugin.id))) return;
-        engine.eval("__sabicord.load(" + JSONObject.quote(plugin.id) + ")", plugin.id, LOAD_TIMEOUT_MS);
+        loadDefinition(plugin);
         running.add(plugin);
-        String groups = engine.eval("__sabicord.preInit(" + JSONObject.quote(plugin.id) + ", " + rawPalette() + ")", plugin.id, LOAD_TIMEOUT_MS);
+        String groups = engine.eval("__sabicord.preInit(" + JSONObject.quote(plugin.id) + ")", plugin.id, LOAD_TIMEOUT_MS);
         if (groups != null) packages.add(packageOf(plugin, new JSONObject(groups)));
         engine.eval("__sabicord.start(" + JSONObject.quote(plugin.id) + ")", plugin.id, START_TIMEOUT_MS);
     }
@@ -333,6 +373,8 @@ public final class PluginRuntime {
                 return JSONObject.quote(Files.readText(plugin.script));
             case "plugin.manifest":
                 return plugin.manifest.toString();
+            case "plugin.rawPalette":
+                return rawPalette();
             case "storage.get": {
                 File file = repository.storageFile(plugin.id);
                 return file.isFile() ? Files.readText(file) : null;
@@ -350,6 +392,14 @@ public final class PluginRuntime {
                 ChatBridge bridge = chat;
                 return bridge != null && bridge.insertText(args.getString("text")) ? "true" : "false";
             }
+            case "chat.classicTyping.add": {
+                int rule = ++nextClassicTypingRule;
+                classicTyping.put(rule, plugin.id);
+                return Integer.toString(rule);
+            }
+            case "chat.classicTyping.remove":
+                classicTyping.remove(args.getInt("id"), plugin.id);
+                return null;
             case "gateway.on":
                 return Integer.toString(gateway.add(plugin.id, args.getString("event"), args.getInt("callback")));
             case "gateway.off":
@@ -381,11 +431,28 @@ public final class PluginRuntime {
                 }
                 return matches.toString();
             }
-            case "ui.rule":
-                return Integer.toString(rules.register(plugin.id, new TreeSelector(args.opt("selector")), args.getString("action"),
-                        args.optJSONObject("data"), args.optJSONObject("options")));
+            case "ui.readTitle": {
+                synchronized (tree) {
+                    List<NodeTree.Node> matches = new TreeSelector(args.opt("selector")).find(tree);
+                    if (matches.size() != 1) return null;
+                    String title = firstText(matches.get(0), props.id("text"), 0);
+                    return title == null ? null : JSONObject.quote(title);
+                }
+            }
+            case "ui.excludeRulesWhile": {
+                int id = rules.excludeWhile(plugin.id, args.getString("semantic"));
+                rules.refresh();
+                return Integer.toString(id);
+            }
+            case "ui.rule": {
+                int id = rules.register(plugin.id, new TreeSelector(args.opt("selector")), args.getString("action"),
+                        args.optJSONObject("data"), args.optJSONObject("options"));
+                rules.refresh();
+                return Integer.toString(id);
+            }
             case "ui.removeRule":
                 rules.remove(plugin.id, args.getInt("id"));
+                rules.refresh();
                 return null;
             case "ui.on":
                 return Integer.toString(events.listen(plugin.id, new TreeSelector(args.opt("selector")), args.getString("event"),
@@ -396,6 +463,18 @@ public final class PluginRuntime {
             }
             case "ui.emit":
                 return Boolean.toString(events.emit(new TreeSelector(args.opt("selector")), args.getString("event")));
+            case "ui.openSettings": {
+                BiConsumer<PluginRepository.Plugin, Integer> opener = settingsOpener;
+                if (opener == null || plugin == null) return "false";
+                int node;
+                synchronized (tree) {
+                    List<NodeTree.Node> anchors = new TreeSelector(args.get("selector")).find(tree);
+                    if (anchors.size() != 1) return "false";
+                    node = anchors.get(0).id;
+                }
+                opener.accept(plugin, node);
+                return "true";
+            }
             case "ui.decorate": {
                 JSONObject options = args.getJSONObject("options");
                 File image = null;
@@ -452,6 +531,7 @@ public final class PluginRuntime {
     }
 
     private PluginRepository.Plugin find(String id) {
+        if (loading != null && loading.id.equals(id)) return loading;
         for (PluginRepository.Plugin plugin : running) if (plugin.id.equals(id)) return plugin;
         for (PluginRepository.Plugin plugin : repository.list(new ArrayList<>())) if (plugin.id.equals(id)) return plugin;
         return null;

@@ -9,51 +9,197 @@ import java.util.List;
 
 /** A semantic anchor and a path relative to it. */
 public final class TreeSelector {
+    private static final List<String> DESCENDANT_PROPERTIES =
+            Arrays.asList("uri", "accessibilityId", "accessibilityLabel", "text", "timeline");
     private final String semantic;
+    private final TreeSelector scope;
+    private final List<TreeSelector> alternatives;
+    private final boolean family;
     private final String type;
     private final int parents;
     private final int[] path;
+    private final int[] requirePath;
+    private final boolean previousSibling;
+    private final Descendant descendant;
+    private final int childrenFrom;
+    private final List<String> fallbackIds;
+
+    private static final class Descendant {
+        final String property, value, type;
+        final int parents;
+        final boolean uriFragment;
+
+        Descendant(JSONObject json) {
+            property = json.optString("prop");
+            uriFragment = json.has("includes");
+            value = json.optString(uriFragment ? "includes" : "value");
+            type = json.optString("type");
+            parents = json.optInt("parents");
+            if (!DESCENDANT_PROPERTIES.contains(property)
+                    || (uriFragment && (!"uri".equals(property) || json.has("value")))
+                    || ("timeline".equals(property) ? !"present".equals(value) : value.isEmpty())
+                    || parents < 0 || parents > 8) {
+                throw new IllegalArgumentException("invalid descendant query");
+            }
+        }
+
+        boolean matches(String text) {
+            return uriFragment ? text != null && text.contains(value) : value.equals(text);
+        }
+    }
 
     public TreeSelector(Object selector) {
+        this(selector, 0);
+    }
+
+    private TreeSelector(Object selector, int depth) {
+        if (depth > 3) throw new IllegalArgumentException("too many selector scopes");
         if (selector instanceof String) {
             semantic = (String) selector;
+            scope = null;
+            alternatives = java.util.Collections.emptyList();
+            family = false;
             type = "";
             parents = 0;
             path = new int[0];
+            requirePath = new int[0];
+            previousSibling = false;
+            descendant = null;
+            childrenFrom = -1;
+            fallbackIds = java.util.Collections.emptyList();
         } else if (selector instanceof JSONObject) {
             JSONObject object = (JSONObject) selector;
             semantic = object.optString("id");
+            scope = object.has("scope") ? new TreeSelector(object.opt("scope"), depth + 1) : null;
+            alternatives = new ArrayList<>();
+            if (object.has("alternatives")) {
+                JSONArray candidates = object.optJSONArray("alternatives");
+                if (candidates == null || candidates.length() < 2 || candidates.length() > 8) {
+                    throw new IllegalArgumentException("expected two to eight alternative selectors");
+                }
+                for (int i = 0; i < candidates.length(); i++) {
+                    alternatives.add(new TreeSelector(candidates.opt(i), depth + 1));
+                }
+            }
+            family = object.optBoolean("family");
             type = object.optString("type");
             parents = object.optInt("parents");
-            JSONArray children = object.optJSONArray("path");
-            path = new int[children == null ? 0 : children.length()];
-            for (int i = 0; i < path.length; i++) {
-                path[i] = children.optInt(i, -1);
-                if (path[i] < 0) throw new IllegalArgumentException("invalid child path");
+            path = readPath(object.optJSONArray("path"));
+            requirePath = readPath(object.optJSONArray("requirePath"));
+            previousSibling = object.optBoolean("previousSibling");
+            JSONObject query = object.optJSONObject("descendant");
+            descendant = query == null ? null : new Descendant(query);
+            childrenFrom = object.optInt("childrenFrom", -1);
+            if (object.has("childrenFrom") && childrenFrom < 0) throw new IllegalArgumentException("invalid first child");
+            fallbackIds = new ArrayList<>();
+            JSONArray alternatives = object.optJSONArray("fallbackIds");
+            if (alternatives != null) {
+                if (alternatives.length() > 8) throw new IllegalArgumentException("too many fallback ids");
+                for (int i = 0; i < alternatives.length(); i++) {
+                    String id = alternatives.optString(i);
+                    if (id.isEmpty() || (family && id.contains(":"))) throw new IllegalArgumentException("invalid fallback id");
+                    fallbackIds.add(id);
+                }
             }
         } else {
             throw new IllegalArgumentException("invalid UI selector");
         }
-        if (semantic.isEmpty() || parents < 0 || parents > 32 || path.length > 32) {
+        int origins = (semantic.isEmpty() ? 0 : 1) + (scope == null ? 0 : 1) + (alternatives.isEmpty() ? 0 : 1);
+        if (origins != 1 || (family && semantic.contains(":"))
+                || (semantic.isEmpty() && (family || !fallbackIds.isEmpty())) || parents < 0 || parents > 32) {
             throw new IllegalArgumentException("invalid UI selector");
         }
     }
 
     public List<NodeTree.Node> find(NodeTree tree) {
-        List<NodeTree.Node> nodes = tree.find(semantic);
-        if (parents == 0 && path.length == 0 && type.isEmpty()) return nodes;
+        List<NodeTree.Node> nodes = anchors(tree);
+        if (parents == 0 && path.length == 0 && requirePath.length == 0 && !previousSibling
+                && type.isEmpty() && descendant == null && childrenFrom < 0) return nodes;
         List<NodeTree.Node> result = new ArrayList<>();
         for (NodeTree.Node node : nodes) {
+            if (requirePath.length != 0 && descend(tree, node, requirePath) == null) continue;
             for (int i = 0; node != null && i < parents; i++) node = tree.get(node.parent);
             node = descend(tree, node, path);
-            if (node != null && (type.isEmpty() || type.equals(node.type)) && !result.contains(node)) result.add(node);
+            if (previousSibling) node = previousSibling(tree, node);
+            if (node == null || (!type.isEmpty() && !type.equals(node.type))) continue;
+            if (descendant == null) {
+                if (!result.contains(node)) result.add(node);
+            } else {
+                findDescendant(tree, node, tree.propertyId(descendant.property), 0, result);
+            }
         }
-        return result;
+        if (childrenFrom < 0) return result;
+        List<NodeTree.Node> children = new ArrayList<>();
+        for (NodeTree.Node parent : result) {
+            for (int i = childrenFrom; i < parent.children.length; i++) {
+                NodeTree.Node child = tree.get(parent.children[i]);
+                if (child != null && !children.contains(child)) children.add(child);
+            }
+        }
+        return children;
+    }
+
+    public static int[] readPath(JSONArray children) {
+        if (children == null) return new int[0];
+        if (children.length() > 32) throw new IllegalArgumentException("child path too long");
+        int[] path = new int[children.length()];
+        for (int i = 0; i < path.length; i++) {
+            path[i] = children.optInt(i, -1);
+            if (path[i] < 0) throw new IllegalArgumentException("invalid child path");
+        }
+        return path;
+    }
+
+    private static NodeTree.Node previousSibling(NodeTree tree, NodeTree.Node node) {
+        NodeTree.Node parent = node == null ? null : tree.get(node.parent);
+        if (parent != null) for (int i = 1; i < parent.children.length; i++) {
+            if (parent.children[i] == node.id) return tree.get(parent.children[i - 1]);
+        }
+        return null;
+    }
+
+    private void findDescendant(NodeTree tree, NodeTree.Node node, int property, int depth, List<NodeTree.Node> result) {
+        if (node == null || depth > 12) return;
+        boolean matches = "timeline".equals(descendant.property)
+                ? "image".equals(node.type) && node.props.containsKey(property)
+                : descendant.matches(node.string(property));
+        if (depth >= descendant.parents && matches) {
+            NodeTree.Node answer = node;
+            for (int i = 0; answer != null && i < descendant.parents; i++) answer = tree.get(answer.parent);
+            if (answer != null && (descendant.type.isEmpty() || descendant.type.equals(answer.type)) && !result.contains(answer)) {
+                result.add(answer);
+            }
+        }
+        for (int id : node.children) findDescendant(tree, tree.get(id), property, depth + 1, result);
     }
 
     public String unresolved(NodeTree tree) {
-        if (tree.find(semantic).isEmpty()) return null;
+        if (scope != null || !alternatives.isEmpty() || descendant != null || requirePath.length != 0 || childrenFrom >= 0) return null;
+        if (anchors(tree).isEmpty()) return null;
         return semantic + (parents == 0 ? "" : " up " + parents) + (path.length == 0 ? "" : " " + Arrays.toString(path));
+    }
+
+    private List<NodeTree.Node> anchors(NodeTree tree) {
+        if (!alternatives.isEmpty()) {
+            NodeTree.Node match = null;
+            for (TreeSelector candidate : alternatives) {
+                for (NodeTree.Node node : candidate.find(tree)) {
+                    if (match != null && node.id != match.id) return java.util.Collections.emptyList();
+                    match = node;
+                }
+            }
+            return match == null ? java.util.Collections.emptyList() : java.util.Collections.singletonList(match);
+        }
+        if (scope != null) {
+            List<NodeTree.Node> matches = scope.find(tree);
+            return matches.size() == 1 ? matches : java.util.Collections.emptyList();
+        }
+        List<NodeTree.Node> nodes = tree.find(semantic, family);
+        for (String id : fallbackIds) {
+            if (!nodes.isEmpty()) break;
+            nodes = tree.find(id, family);
+        }
+        return nodes;
     }
 
     public static NodeTree.Node descend(NodeTree tree, NodeTree.Node node, int[] path) {

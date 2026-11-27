@@ -3,6 +3,8 @@ package app.sabicord.settings;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.view.Gravity;
+import android.view.DragEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -176,6 +178,7 @@ final class PluginPage {
     View row(JSONObject node, JSONObject radio) {
         JSONObject props = node.optJSONObject("props");
         switch (node.optString("$")) {
+            case "TableReorderRow": return reorderRow(props);
             case "TableRow": return tableRow(props);
             case "TableSwitchRow": return switchRow(props);
             case "TableRadioRow": return radio == null ? null : radioRow(props, radio);
@@ -208,6 +211,61 @@ final class PluginPage {
     private ImageView icon(String uri, int tint) {
         if (!uri.startsWith("res://")) return null;
         return ui.icon(uri.substring("res://".length()), tint, 24);
+    }
+
+    private View reorderRow(JSONObject props) {
+        boolean visible = props.optBoolean("visible", true);
+        String label = props.optString("label");
+        LinearLayout row = frame(props, visible ? ui.strong : ui.muted);
+        View eye = editorButton(visible ? "eye" : "eye_slash", visible ? "?" : "?",
+                (visible ? "Hide " : "Show ") + label);
+        row.addView(eye);
+        ui.pressable(eye, () -> handler.call(props.optJSONObject("onToggle").optInt("$cb"), null));
+        JSONObject drop = props.optJSONObject("onDrop");
+        if (drop == null) return row;
+        String key = props.optString("itemId");
+        View grip = editorButton("drag", "?", "Drag " + label);
+        row.addView(grip);
+        grip.setOnTouchListener((view, event) -> {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                return view.startDragAndDrop(null, new View.DragShadowBuilder(row), key, 0);
+            }
+            return true;
+        });
+        row.setOnDragListener((view, event) -> {
+            Object source = event.getLocalState();
+            if (!(source instanceof String) || key.equals(source)) return false;
+            switch (event.getAction()) {
+                case DragEvent.ACTION_DRAG_ENTERED: view.setAlpha(0.65f); break;
+                case DragEvent.ACTION_DRAG_EXITED:
+                case DragEvent.ACTION_DRAG_ENDED: view.setAlpha(1f); break;
+                case DragEvent.ACTION_DROP:
+                    view.setAlpha(1f);
+                    JSONArray position = new JSONArray().put(source).put(event.getY() >= view.getHeight() / 2f);
+                    handler.call(drop.optInt("$cb"), position.toString());
+                    break;
+                default: break;
+            }
+            return true;
+        });
+        return row;
+    }
+
+    private View editorButton(String iconName, String fallback, String label) {
+        ImageView icon = ui.icon("ic_mana_" + iconName, ui.strong, 22);
+        View button;
+        if (icon != null) {
+            icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            icon.setPadding(ui.dp(11), ui.dp(11), ui.dp(11), ui.dp(11));
+            button = icon;
+        } else {
+            TextView text = ui.text(fallback, 22, ui.medium, ui.strong);
+            text.setGravity(Gravity.CENTER);
+            button = text;
+        }
+        button.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
+        button.setContentDescription(label);
+        return button;
     }
 
     private View tableRow(JSONObject props) {

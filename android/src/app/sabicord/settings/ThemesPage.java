@@ -72,6 +72,8 @@ public final class ThemesPage {
     private Activity activity;
     private Ui ui;
     private Dialog dialog;
+    private Dialog pluginDialog;
+    private String pluginDialogOwner;
     private LinearLayout content;
     private Page page = Page.CUSTOMIZATION;
     private boolean changed;
@@ -352,7 +354,23 @@ public final class ThemesPage {
 
     /** A plugin's settings page. The plugin describes it; it is drawn again from a fresh description after each change. */
     private void pluginSettings(PluginRepository.Plugin plugin) {
-        LinearLayout rows = new LinearLayout(activity);
+        pluginSettings(plugin, ui);
+    }
+
+    public void openPluginSettings(PluginRepository.Plugin plugin, View from) {
+        Activity host = activityOf(from.getContext());
+        if (host == null || host.isFinishing() || host.isDestroyed() || !from.isAttachedToWindow()
+                || !runtime.hasSettings(plugin.id)) return;
+        pluginSettings(plugin, new Ui(host, themes.active()));
+    }
+
+    public void closePluginSettings(String pluginId) {
+        if (pluginDialog != null && pluginId.equals(pluginDialogOwner)) pluginDialog.dismiss();
+    }
+
+    private void pluginSettings(PluginRepository.Plugin plugin, Ui ui) {
+        if (pluginDialog != null && pluginDialog.isShowing()) return;
+        LinearLayout rows = new LinearLayout(ui.activity);
         rows.setOrientation(LinearLayout.VERTICAL);
         Dialog sheet = ui.sheet(plugin.name, rows);
         Runnable[] draw = new Runnable[1];
@@ -368,6 +386,14 @@ public final class ThemesPage {
                 diagnostics.error("plugin settings", e);
             }
         };
+        pluginDialog = sheet;
+        pluginDialogOwner = plugin.id;
+        sheet.setOnDismissListener(ignored -> {
+            if (pluginDialog == sheet) {
+                pluginDialog = null;
+                pluginDialogOwner = null;
+            }
+        });
         draw[0].run();
         sheet.show();
     }
