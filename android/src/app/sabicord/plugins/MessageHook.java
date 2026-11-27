@@ -37,6 +37,15 @@ public final class MessageHook {
         XposedHelpers.findAndHookMethod("com.discord.nativeapp.bridge.GuestHost", loader, "invoke", byte[].class, new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam call) {
+                GifProviders providers = runtime.gifProviders();
+                if (providers.enabled()) {
+                    byte[] frame = (byte[]) call.args[0];
+                    String[] request = gifRequest(frame);
+                    if (request != null && "GET".equals(request[0])) {
+                        int id = integerArgument(frame, GifProviders.REQUEST_ID);
+                        if (id >= 0) providers.request(id, request[1]);
+                    }
+                }
                 if (!runtime.hasMessageHooks()) return;
                 try {
                     byte[] rewritten = rewrite((byte[]) call.args[0]);
@@ -46,6 +55,30 @@ public final class MessageHook {
                 }
             }
         });
+    }
+
+    private static String[] gifRequest(byte[] frame) {
+        if (frame == null || frame.length < 21 || frame[0] == 0 || frame[16] != 8) return null;
+        int argumentLength = i32(frame, 12);
+        if (argumentLength < 5 || argumentLength > frame.length - 16) return null;
+        String[] request = methodAndUrl(frame, argumentLength + 16);
+        return request != null && request[1].contains("/gifs/") ? request : null;
+    }
+
+    static int integerArgument(byte[] frame, int field) {
+        if (frame.length < 21 || frame[16] != 8) return -1;
+        int length = i32(frame, 12);
+        if (length < 5 || length > frame.length - 16) return -1;
+        int end = 16 + length;
+        int[] at = {21};
+        for (int fields = i32(frame, 17); fields > 0 && end - at[0] >= 3; fields--) {
+            int key = (frame[at[0]] & 255) | ((frame[at[0] + 1] & 255) << 8);
+            int tag = frame[at[0] + 2] & 255;
+            at[0] += 3;
+            if (key == field) return tag == 3 && end - at[0] >= 4 ? i32(frame, at[0]) : -1;
+            if (!skip(frame, at, tag, end)) return -1;
+        }
+        return -1;
     }
 
     /** The frame with plugins' changes to the message text, or null when it is not a message or nothing changed. */

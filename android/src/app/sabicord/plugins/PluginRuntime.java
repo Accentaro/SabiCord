@@ -57,6 +57,7 @@ public final class PluginRuntime {
     private PropTable props;
     private Rules rules;
     private Events events;
+    private GifProviders gifProviders;
     private Decorate decorate;
     private volatile Pickers pickers;
     private volatile BiConsumer<PluginRepository.Plugin, Integer> settingsOpener;
@@ -83,6 +84,10 @@ public final class PluginRuntime {
     }
 
     public void inspectGateway(byte[] frame) { gateway.inspect(frame); }
+
+    GifProviders gifProviders() { return gifProviders; }
+
+    public byte[] mergeGifResponse(byte[] frame) { return gifProviders.response(frame); }
 
     public byte[] rewriteIncomingTyping(byte[] frame) {
         return classicTyping.isEmpty() ? null : TypingPresentation.rewrite(frame);
@@ -118,6 +123,7 @@ public final class PluginRuntime {
         this.props = props;
         this.rules = rules;
         this.events = events;
+        gifProviders = new GifProviders(events);
         this.decorate = decorate;
         rules.setMissingReporter(this::missingSelector);
         events.setCallback((id, json) -> callback(id, json, null));
@@ -269,6 +275,7 @@ public final class PluginRuntime {
         if (closer != null) closer.accept(id);
         engine.eval("__sabicord.stop(" + JSONObject.quote(id) + ")", id, START_TIMEOUT_MS);
         classicTyping.values().removeIf(id::equals);
+        if (gifProviders != null) gifProviders.disable(id);
         running.removeIf(plugin -> plugin.id.equals(id));
         packages.removeIf(pack -> pack.id.equals(id));
         missingSelectors.remove(id);
@@ -399,6 +406,9 @@ public final class PluginRuntime {
             }
             case "chat.classicTyping.remove":
                 classicTyping.remove(args.getInt("id"), plugin.id);
+                return null;
+            case "chat.gifProviders":
+                gifProviders.configure(plugin.id, args.getJSONObject("settings"));
                 return null;
             case "gateway.on":
                 return Integer.toString(gateway.add(plugin.id, args.getString("event"), args.getInt("callback")));

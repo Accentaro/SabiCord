@@ -122,6 +122,7 @@
 				/** Types text into the chat box at the cursor; false when no chat box is open. */
 				insertText: text => call('chat.insertText', { text: String(text) }) === true,
 				useClassicTypingIndicators: () => registration('chat.classicTyping.add', {}, 'chat.classicTyping.remove'),
+				configureGifProviders: settings => call('chat.gifProviders', { plugin: id, settings }),
 			},
 			gateway: {
 				on: (event, handler) => registration('gateway.on', bind => ({ event, callback: bind(handler) }), 'gateway.off'),

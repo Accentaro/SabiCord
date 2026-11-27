@@ -169,6 +169,11 @@ public final class Sabicord implements IXposedHookLoadPackage {
                                 if (bridge == null) return;
                                 try {
                                     byte[] frame = (byte[]) call.args[1];
+                                    frame = runtime.mergeGifResponse(frame);
+                                    if (frame.length == 0) {
+                                        call.setResult(true);
+                                        return;
+                                    }
                                     runtime.inspectGateway(frame);
                                     byte[] classicTyping = runtime.rewriteIncomingTyping(frame);
                                     if (classicTyping != null) frame = classicTyping;

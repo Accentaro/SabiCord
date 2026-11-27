@@ -191,7 +191,7 @@ public final class Events {
         DispatchFilter.putI32(out, at + 3, value);
     }
 
-    private boolean send(byte[] frame) {
+    boolean send(byte[] frame) {
         Method method = dispatch;
         long runtime = handle;
         if (method == null || runtime == 0) return false;
