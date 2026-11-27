@@ -1,0 +1,12 @@
+{
+	"format": 1,
+	"id": "dev.benjii.gif-providers",
+	"name": "GIF Providers",
+	"description": "Search Klipy, Giphy and Tenor together in Discord's GIF picker.",
+	"author": "Palm <629368283354628116>",
+	"contributors": ["Livie <755950362342457384>", "Benjii <463702169443368970>"],
+	"icon": "GifIcon",
+	"version": "1.1.0",
+	"dependencies": { "sabicord.api": { "version": ">=2 <3" } },
+	"dist": { "script": "index.js" }
+}
