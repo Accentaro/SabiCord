@@ -1,5 +1,5 @@
 import type { ThemesApi } from '../../themes-api/types'
-import type { PhoenixProps, ScalarProperty } from './props'
+import type { PhoenixProps, ScalarProperty } from './generated/props'
 
 /** What the Plugins page shows for a plugin, and how it reports problems. */
 export interface PluginInfo {

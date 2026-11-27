@@ -4,7 +4,7 @@ export { definePluginSettings, plugin } from './plugin'
 export { getAssetByName } from './icons'
 export { Animation, animate } from './animation'
 export type * from './types'
-export type * from './props'
+export type * from './generated/props'
 
 /** Message hooks. */
 export const messages = host.messages

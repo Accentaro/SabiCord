@@ -159,8 +159,8 @@ Settings > Sabicord > Customization > Colors. [Theme format and surface styles](
 - `node tools/sabi.mjs tree '{"depth":2}'` lists nodes and property tags. Pass a numeric `root` for a subtree.
 - `node tools/sabi.mjs find '{"selector":"composer"}'` finds the composer by semantic ID.
 - `node tools/sabi.mjs diagnostics` reports parser and error counts.
-- `node tools/gen-props.mjs` regenerates the property declarations after you visit the screens under test.
-- `node tools/capture-surfaces.mjs --check` checks the catalog against the running build. Open the surfaces
+- `node tools/generate/gen-props.mjs` regenerates the property declarations after you visit the screens under test.
+- `node tools/generate/capture-surfaces.mjs --check` checks the catalog against the running build. Open the surfaces
   under test first. Pass `--only=Profile` to check the You page independently.
 
 The bridge also provides temporary rules, event tracing and QuickJS evaluation. [Developer tools reference](../tools/README.md).
