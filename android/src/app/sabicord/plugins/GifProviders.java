@@ -27,7 +27,8 @@ import java.util.regex.Pattern;
 
 /** Adds alternate results to the specific REST callbacks that feed the native GIF picker. */
 final class GifProviders {
-    // Phoenix 357200's REST method and tagged arguments, sampled on search and trending callbacks.
+    // Recheck the REST method and tagged arguments on a newer Phoenix build before enabling it.
+    private static final long SUPPORTED_BUILD = 357200;
     static final int REQUEST_ID = 417;
     private static final int REST_CALLBACK = 321;
     private static final Pattern ROUTE = Pattern.compile("/api/v[0-9]+/gifs/(search|suggest|trending|trending-gifs)");
@@ -73,18 +74,21 @@ final class GifProviders {
     }
 
     private final Events events;
+    private final boolean supported;
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(4, 4, 15, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(8), task -> new Thread(task, "sabicord-gifs"));
     private final Map<Integer, Request> pending = new ConcurrentHashMap<>();
     private final Map<String, Request> latest = new ConcurrentHashMap<>();
     private volatile Config config;
 
-    GifProviders(Events events) {
+    GifProviders(Events events, long versionCode) {
         this.events = events;
+        supported = versionCode == SUPPORTED_BUILD;
         worker.allowCoreThreadTimeOut(true);
     }
 
     void configure(String owner, JSONObject args) {
+        if (!supported) return;
         config = args.optBoolean("giphy") || args.optBoolean("tenor") ? new Config(owner, args) : null;
         pending.clear();
         latest.clear();

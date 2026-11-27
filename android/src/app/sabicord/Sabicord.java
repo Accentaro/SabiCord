@@ -96,7 +96,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
         PluginRepository plugins = new PluginRepository(new File(root, "plugins"));
         Perf.lap(diagnostics, "stores");
         PluginRuntime runtime = new PluginRuntime(plugins, new File(root.getParentFile(), "store"), diagnostics);
-        runtime.setUi(tree, props, rules, events, decorate);
+        runtime.setUi(tree, props, rules, events, decorate, versionCode(param));
         try {
             if (!Perf.skip("plugins")) runtime.boot(devBridge);
         } catch (Throwable error) {
@@ -304,6 +304,14 @@ public final class Sabicord implements IXposedHookLoadPackage {
     }
 
     /** Identifies the app build, so the prop table's location is searched again after an update. */
+    private static long versionCode(XC_LoadPackage.LoadPackageParam param) {
+        try {
+            return XposedHelpers.getLongField(param.appInfo, "longVersionCode");
+        } catch (NoSuchFieldError | RuntimeException ignored) {
+            return 0;
+        }
+    }
+
     private static String buildKey(XC_LoadPackage.LoadPackageParam param) {
         File apk = new File(param.appInfo.sourceDir);
         return param.packageName + "@" + apk.length() + "-" + apk.lastModified();

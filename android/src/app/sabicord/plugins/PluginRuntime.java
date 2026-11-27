@@ -118,12 +118,12 @@ public final class PluginRuntime {
         settingsCloser = closer;
     }
 
-    public void setUi(NodeTree tree, PropTable props, Rules rules, Events events, Decorate decorate) {
+    public void setUi(NodeTree tree, PropTable props, Rules rules, Events events, Decorate decorate, long versionCode) {
         this.tree = tree;
         this.props = props;
         this.rules = rules;
         this.events = events;
-        gifProviders = new GifProviders(events);
+        gifProviders = new GifProviders(events, versionCode);
         this.decorate = decorate;
         rules.setMissingReporter(this::missingSelector);
         events.setCallback((id, json) -> callback(id, json, null));
