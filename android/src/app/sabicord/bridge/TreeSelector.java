@@ -10,7 +10,7 @@ import java.util.List;
 /** A semantic anchor and a path relative to it. */
 public final class TreeSelector {
     private static final List<String> DESCENDANT_PROPERTIES =
-            Arrays.asList("uri", "accessibilityId", "accessibilityLabel", "text", "timeline");
+            Arrays.asList("uri", "accessibilityId", "accessibilityLabel", "text", "timeline", "placeholder");
     private final String semantic;
     private final TreeSelector scope;
     private final List<TreeSelector> alternatives;
@@ -27,16 +27,16 @@ public final class TreeSelector {
     private static final class Descendant {
         final String property, value, type;
         final int parents;
-        final boolean uriFragment;
+        final boolean fragment;
 
         Descendant(JSONObject json) {
             property = json.optString("prop");
-            uriFragment = json.has("includes");
-            value = json.optString(uriFragment ? "includes" : "value");
+            fragment = json.has("includes");
+            value = json.optString(fragment ? "includes" : "value");
             type = json.optString("type");
             parents = json.optInt("parents");
             if (!DESCENDANT_PROPERTIES.contains(property)
-                    || (uriFragment && (!"uri".equals(property) || json.has("value")))
+                    || (fragment && (!("uri".equals(property) || "placeholder".equals(property)) || json.has("value")))
                     || ("timeline".equals(property) ? !"present".equals(value) : value.isEmpty())
                     || parents < 0 || parents > 8) {
                 throw new IllegalArgumentException("invalid descendant query");
@@ -44,7 +44,7 @@ public final class TreeSelector {
         }
 
         boolean matches(String text) {
-            return uriFragment ? text != null && text.contains(value) : value.equals(text);
+            return fragment ? text != null && text.contains(value) : value.equals(text);
         }
     }
 
