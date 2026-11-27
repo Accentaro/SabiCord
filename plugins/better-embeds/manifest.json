@@ -1,0 +1,10 @@
+{
+	"format": 1,
+	"id": "dev.benjii.better-embeds",
+	"name": "Better Embeds",
+	"description": "Choose an embed provider for social links you send or edit.",
+	"author": "Benjii <463702169443368970>",
+	"version": "1.0.0",
+	"dependencies": { "sabicord.api": { "version": ">=2 <3" } },
+	"dist": { "script": "index.js" }
+}
