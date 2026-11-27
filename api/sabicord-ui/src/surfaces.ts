@@ -47,7 +47,10 @@ export const GuildBar = surface(surfaceData.GuildBar.match, surfaceData.GuildBar
 export const YouBar = surface(surfaceData.YouBar.match, surfaceData.YouBar.slots)
 export const ChatInput = surface(surfaceData.ChatInput.match, surfaceData.ChatInput.slots)
 export const ChatHeader = surface(surfaceData.ChatHeader.match, surfaceData.ChatHeader.slots)
+export const ChannelList = surface(surfaceData.ChannelList.match, surfaceData.ChannelList.slots)
+export const ChannelDetails = surface(surfaceData.ChannelDetails.match, surfaceData.ChannelDetails.slots)
 export const Settings = surface(surfaceData.Settings.match, surfaceData.Settings.slots)
+export const MemberProfile = surface(surfaceData.MemberProfile.match, surfaceData.MemberProfile.slots)
 
 const ownProfile = surface(surfaceData.Profile.match, surfaceData.Profile.slots)
 export const Profile = {

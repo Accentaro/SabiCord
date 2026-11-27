@@ -22,6 +22,7 @@
 
 	/** Plugin id to { definition, cleanups }. */
 	const loaded = {};
+	let rawPalette;
 	/** Message hooks, in registration order: { id, handler }. */
 	const beforeSend = [];
 	/** Work plugins deferred from start: { id, fn }. */
@@ -120,6 +121,7 @@
 			chat: {
 				/** Types text into the chat box at the cursor; false when no chat box is open. */
 				insertText: text => call('chat.insertText', { text: String(text) }) === true,
+				useClassicTypingIndicators: () => registration('chat.classicTyping.add', {}, 'chat.classicTyping.remove'),
 			},
 			gateway: {
 				on: (event, handler) => registration('gateway.on', bind => ({ event, callback: bind(handler) }), 'gateway.off'),
@@ -140,13 +142,34 @@
 				openSettings: () => call('navigation.open', { target: 'settings' }) === true,
 			},
 			ui: {
+				excludeRulesWhile: semantic => registration('ui.excludeRulesWhile', { semantic }, 'ui.removeRule'),
 				find: selector => call('ui.find', { plugin: id, selector }),
+				scope: (scope, relative) => ({ ...relative, scope }),
+				oneOf: alternatives => ({ alternatives }),
+				readTitle: selector => call('ui.readTitle', { plugin: id, selector }),
 				patch: (selector, props, options) => rule(selector, 'patch', props, options),
+				fitScrollViewport: selector => rule(selector, 'fitScrollViewport'),
+				rewriteText: (selector, props) => rule(selector, 'rewriteText', props),
+				copyColor: (selector, options) => rule(selector, 'copyColor', options),
 				hide: selector => rule(selector, 'hide'),
+				hideIfChildCountAtMost: (selector, children, { maximum, childType }) =>
+					rule(selector, 'hideIfChildCountAtMost', { children, maximum, childType }),
+				hideAssetAncestors: (selector, { includes, parents, type }) => rule({
+					...(typeof selector === 'string' ? { id: selector } : selector),
+					descendant: { prop: 'uri', includes, parents, type },
+				}, 'hide'),
+				hideChildren: (selector, from) => rule({
+					...(typeof selector === 'string' ? { id: selector } : selector),
+					childrenFrom: from,
+				}, 'hide'),
 				add,
+				replaceRow: (destination, descriptor) => registration('ui.rule', bind => ({
+					selector: destination, action: 'replace', data: serializeElement(descriptor, bind),
+				}), 'ui.removeRule'),
 				on: (selector, event, handler, options) =>
 					registration('ui.on', bind => ({ selector, event, intercept: options?.intercept, callback: bind(handler) }), 'ui.off'),
 				emit: (selector, event) => call('ui.emit', { selector, event }) === true,
+				openSettings: selector => call('ui.openSettings', { selector, plugin: id }) === true,
 				decorate: (selector, options) => registration('ui.decorate', { selector, options }, 'ui.removeDecoration'),
 				/**
 				 * A button cloned from the node with semantic id `after` and placed after it: same look, `icon` (a
@@ -210,7 +233,7 @@
 		 * Runs preInit with the themes API and returns what was registered as package groups (themes with their colours
 		 * evaluated against Discord's raw palette), or undefined when nothing was.
 		 */
-		preInit(id, raw) {
+		preInit(id) {
 			const entry = loaded[id];
 			if (typeof entry.definition.preInit !== 'function') return undefined;
 			const groups = {};
@@ -224,7 +247,7 @@
 						themes[themeId] = {
 							name: theme.name,
 							description: theme.description,
-							colors: theme.getColors({ raw: { ...raw } }),
+							colors: theme.getColors({ raw: { ...(rawPalette ??= call('plugin.rawPalette', { plugin: id })) } }),
 							surfaces: theme.surfaces,
 							background: background && {
 								url: background.path,

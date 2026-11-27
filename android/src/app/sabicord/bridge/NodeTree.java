@@ -75,16 +75,21 @@ public final class NodeTree implements OpVisitor {
     }
 
     private final int semanticKey;
+    private final PropTable props;
     private final int[] observedTags;
     private final Map<Integer, Node> nodes = new HashMap<>();
     private final Map<String, Set<Integer>> selectors = new HashMap<>();
+    private final Map<String, Set<Integer>> families = new HashMap<>();
     private int root;
     private int cursor;
 
     public NodeTree(PropTable props) {
+        this.props = props;
         semanticKey = props.id("accessibilityId");
         observedTags = new int[props.size()];
     }
+
+    public int propertyId(String name) { return props.id(name); }
 
     public Node get(int id) { return nodes.get(id); }
 
@@ -95,8 +100,12 @@ public final class NodeTree implements OpVisitor {
     public int observedTags(int key) { return observedTags[key]; }
 
     public List<Node> find(String selector) {
+        return find(selector, false);
+    }
+
+    public List<Node> find(String selector, boolean family) {
         List<Node> matches = new ArrayList<>();
-        Set<Integer> ids = selectors.get(selector);
+        Set<Integer> ids = (family ? families : selectors).get(selector);
         if (ids != null) for (int id : ids) matches.add(nodes.get(id));
         return matches;
     }
@@ -119,7 +128,13 @@ public final class NodeTree implements OpVisitor {
         if (java.util.Objects.equals(semantic, node.semanticId)) return;
         unindex(node);
         node.semanticId = semantic;
-        if (semantic != null) selectors.computeIfAbsent(semantic, ignored -> new LinkedHashSet<>()).add(id);
+        if (semantic != null) {
+            selectors.computeIfAbsent(semantic, ignored -> new LinkedHashSet<>()).add(id);
+            int colon = semantic.indexOf(':');
+            if (colon > 0 && colon < semantic.length() - 1) {
+                families.computeIfAbsent(semantic.substring(0, colon), ignored -> new LinkedHashSet<>()).add(id);
+            }
+        }
     }
 
     @Override
@@ -181,8 +196,15 @@ public final class NodeTree implements OpVisitor {
 
     private void unindex(Node node) {
         if (node.semanticId == null) return;
-        Set<Integer> ids = selectors.get(node.semanticId);
-        ids.remove(node.id);
-        if (ids.isEmpty()) selectors.remove(node.semanticId);
+        removeIndex(selectors, node.semanticId, node.id);
+        int colon = node.semanticId.indexOf(':');
+        if (colon > 0) removeIndex(families, node.semanticId.substring(0, colon), node.id);
+    }
+
+    private static void removeIndex(Map<String, Set<Integer>> index, String key, int id) {
+        Set<Integer> ids = index.get(key);
+        if (ids == null) return;
+        ids.remove(id);
+        if (ids.isEmpty()) index.remove(key);
     }
 }

@@ -8,7 +8,7 @@
 		"LampDelivery <650805815623680030>"
 	],
 	"icon": "ChatIcon",
-	"version": "0.0.1",
+	"version": "0.0.2",
 	"dependencies": {
 		"sabicord.api": {
 			"version": ">=2 <3"

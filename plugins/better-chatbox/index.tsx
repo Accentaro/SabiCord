@@ -13,7 +13,9 @@ const row: UiSelector = { id: 'composer', parents: 4 }
 const typing: UiReference = { from: 'composer', prop: 'value', nonEmpty: true }
 
 const avatar: UiReference = { from: profileImages, prop: 'uri', descendants: true, startsWith: 'https://', includes: '/avatars/' }
-const decoration: UiReference = { from: profileImages, prop: 'uri', descendants: true, startsWith: 'https://', excludes: '/avatars/' }
+const avatarDecoration = { from: profileImages, prop: 'uri', descendants: true, includes: '/avatar-decoration-presets/', visibleOnly: true } as const
+const collectibleDecoration = { ...avatarDecoration, includes: '/collectibles-shop/' }
+const decoration: UiValue = { when: avatarDecoration, then: avatarDecoration, else: collectibleDecoration }
 const status: UiReference = { from: profileImages, prop: 'uri', descendants: true, startsWith: 'res://rn_status_' }
 
 function avatarNode(settings: Settings, visible: UiValue): UiElement {

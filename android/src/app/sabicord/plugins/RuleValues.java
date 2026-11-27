@@ -5,9 +5,11 @@ import org.json.JSONObject;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import app.sabicord.bridge.NodeTree;
 import app.sabicord.bridge.PropTable;
@@ -25,8 +27,11 @@ final class RuleValues {
         Object read(NodeTree.Node node, int key);
     }
 
+    private static final Object UNCHANGED = new Object();
+
     private final NodeTree tree;
     private final PropTable props;
+    Set<Integer> hiddenSources = Collections.emptySet();
 
     RuleValues(NodeTree tree, PropTable props) {
         this.tree = tree;
@@ -37,6 +42,75 @@ final class RuleValues {
         Map<Integer, Value> result = new LinkedHashMap<>();
         if (data != null) data.keys().forEachRemaining(name -> result.put(key(name), value(data.opt(name))));
         return result;
+    }
+
+    Map<Integer, Value> copyColor(JSONObject data) {
+        if (data == null) throw new IllegalArgumentException("expected a color source");
+        TreeSelector source = new TreeSelector(data.opt("from"));
+        JSONArray checks = data.optJSONArray("whenPresent");
+        if (checks != null && checks.length() > 8) throw new IllegalArgumentException("too many required properties");
+        int[] required = new int[checks == null ? 0 : checks.length()];
+        for (int i = 0; i < required.length; i++) required[i] = key(checks.optString(i));
+        int color = key("color");
+        return java.util.Collections.singletonMap(color, (node, ignored) -> {
+            NodeTree.Property target = node.props.get(color);
+            if (target == null || (target.tag != 3 && target.tag != 4)) return UNCHANGED;
+            for (int property : required) if (!node.props.containsKey(property)) return UNCHANGED;
+            List<NodeTree.Node> matches = source.find(tree);
+            if (matches.size() != 1) return UNCHANGED;
+            NodeTree.Property original = matches.get(0).props.get(color);
+            if (original == null || original.tag != target.tag) return UNCHANGED;
+            int value = original.integer(0);
+            return value == target.integer(0) ? UNCHANGED : value & 0xffffffffL;
+        });
+    }
+
+    Map<Integer, Value> compileText(JSONObject data) {
+        Map<Integer, Value> result = new LinkedHashMap<>();
+        if (data == null) throw new IllegalArgumentException("expected display text properties");
+        data.keys().forEachRemaining(name -> {
+            if (!"text".equals(name) && !"accessibilityLabel".equals(name) && !"placeholder".equals(name)) {
+                throw new IllegalArgumentException("expected a display text property");
+            }
+            JSONObject plan = data.optJSONObject(name);
+            if (plan == null) throw new IllegalArgumentException("expected a text rewrite");
+            result.put(key(name), rewriteText(plan));
+        });
+        return result;
+    }
+
+    private Value rewriteText(JSONObject plan) {
+        DisplayText rewrite = new DisplayText(plan.optString("removeLeading", "[]"),
+                plan.optString("removeContaining", "[]"), plan.optString("trim", "[]"));
+        JSONObject source = plan.optJSONObject("source");
+        if (source == null) return (node, key) -> {
+            String text = node.string(key);
+            if (text == null) return UNCHANGED;
+            String replacement = rewrite.remove(text);
+            return text.equals(replacement) ? UNCHANGED : replacement;
+        };
+        TreeSelector selector = source.has("selector") ? new TreeSelector(source.opt("selector")) : null;
+        int[] path = TreeSelector.readPath(source.optJSONArray("path"));
+        int textKey = key("text");
+        String at = source.optString("at");
+        if (!("prefix".equals(at) || "suffix".equals(at))) throw new IllegalArgumentException("invalid label position");
+        boolean prefix = at.equals("prefix");
+        return (node, key) -> {
+            String label = node.string(key);
+            if (label == null) return UNCHANGED;
+            NodeTree.Node title;
+            if (selector == null) title = TreeSelector.descend(tree, node, path);
+            else {
+                List<NodeTree.Node> sources = selector.find(tree);
+                title = sources.size() == 1 ? sources.get(0) : null;
+            }
+            String name = title == null || !"text".equals(title.type) ? null : title.string(textKey);
+            if (name == null || name.isEmpty() || !(prefix ? label.startsWith(name) : label.endsWith(name))) return UNCHANGED;
+            String replacement = rewrite.remove(name);
+            if (name.equals(replacement)) return UNCHANGED;
+            return prefix ? replacement + label.substring(name.length())
+                    : label.substring(0, label.length() - name.length()) + replacement;
+        };
     }
 
     int key(String name) {
@@ -107,11 +181,13 @@ final class RuleValues {
         String part = object.optString("includes");
         String excluded = object.optString("excludes");
         boolean descendants = object.optBoolean("descendants");
+        boolean visibleOnly = object.optBoolean("visibleOnly");
         return (ignoredNode, ignoredKey) -> {
             ArrayDeque<NodeTree.Node> queue = new ArrayDeque<>(selector.find(tree));
             int remaining = 64;
             while (!queue.isEmpty() && remaining-- > 0) {
                 NodeTree.Node node = queue.removeFirst();
+                if (visibleOnly && hiddenSources.contains(node.id)) continue;
                 String uri = node.string(key);
                 if (uri != null && uri.startsWith(prefix) && uri.contains(part)
                         && (excluded.isEmpty() || !uri.contains(excluded))) return uri;
@@ -130,7 +206,10 @@ final class RuleValues {
 
     static Map<Integer, Object> resolve(Map<Integer, Value> values, NodeTree.Node node) {
         Map<Integer, Object> result = new LinkedHashMap<>();
-        values.forEach((key, value) -> result.put(key, value.read(node, key)));
+        values.forEach((key, value) -> {
+            Object resolved = value.read(node, key);
+            if (resolved != UNCHANGED) result.put(key, resolved);
+        });
         return result;
     }
 

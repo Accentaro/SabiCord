@@ -1,0 +1,43 @@
+import type { UiTextRewrite, ui } from '@sabicord/api'
+import { ChannelDetails, ChannelList, ChatHeader, ChatInput } from '@sabicord/ui/surfaces'
+
+type RewriteText = NonNullable<typeof ui.rewriteText>
+
+const emoji: UiTextRewrite = {
+	removeLeading: '[[:Emoji_Presentation:]]',
+	removeContaining: '[\\uFE0F\\u20E3]',
+	trim: '[[:White_Space:]・·•|│┃\\-]',
+}
+
+function titlePrefix(path: readonly number[]): UiTextRewrite {
+	return { ...emoji, source: { path, at: 'prefix' } }
+}
+
+export function hideChannelEmoji(rewrite: RewriteText) {
+	const headerSlot = ChatHeader.slots.channelName.selector
+	const header = { ...headerSlot, requirePath: headerSlot.path }
+	const channel = ChannelList.slots.channel.selector
+	const row = ChannelList.slots.channelName.selector
+	const expandedVoiceTitlePath = [0, 0, 1, 0] as const
+	const expandedVoiceTitle = { ...row, path: expandedVoiceTitlePath, requirePath: expandedVoiceTitlePath }
+	const voicePrejoinTitle = { id: 'prejoin-header', path: [0, 1, 0, 0], type: 'text' } as const
+	const remove = [
+		rewrite(row, { text: emoji }),
+		rewrite(expandedVoiceTitle, { text: emoji }),
+		rewrite(channel, { accessibilityLabel: titlePrefix(row.path ?? []) }),
+		rewrite({ ...channel, requirePath: expandedVoiceTitlePath, type: 'view' }, {
+			accessibilityLabel: titlePrefix(expandedVoiceTitlePath),
+		}),
+		rewrite(ChannelList.slots.categoryName.selector, { text: emoji }),
+		rewrite(header, { text: emoji, accessibilityLabel: titlePrefix([]) }),
+		rewrite(ChatHeader.slots.channel.selector, { accessibilityLabel: titlePrefix(header.path ?? []) }),
+		rewrite(ChatInput.slots.composer.selector, {
+			placeholder: { ...emoji, source: { selector: header, at: 'suffix' } },
+		}),
+		rewrite(ChannelDetails.slots.channelName.selector, { text: emoji }),
+		rewrite(voicePrejoinTitle, { text: emoji }),
+	]
+	return () => {
+		for (const dispose of remove) dispose()
+	}
+}

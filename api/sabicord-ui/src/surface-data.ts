@@ -82,7 +82,23 @@ export const surfaceData = {
 			},
 			"type": "stack"
 		},
-		"slots": {}
+		"slots": {
+			"channel": {
+				"selector": "dm.header",
+				"type": "view"
+			},
+			"channelName": {
+				"selector": {
+					"id": "dm.header",
+					"path": [
+						0,
+						0,
+						1
+					]
+				},
+				"type": "text"
+			}
+		}
 	},
 	"Settings": {
 		"match": {
@@ -113,6 +129,10 @@ export const surfaceData = {
 				"selector": "you-banner-color",
 				"type": "stack"
 			},
+			"content": {
+				"selector": "you-scroll",
+				"type": "scroll"
+			},
 			"sections": {
 				"selector": {
 					"id": "you-scroll",
@@ -122,7 +142,107 @@ export const surfaceData = {
 					]
 				},
 				"type": "view"
+			},
+			"quests": {
+				"selector": {
+					"id": "you-nav",
+					"path": [
+						1,
+						0
+					]
+				},
+				"type": "view"
+			},
+			"shop": {
+				"selector": {
+					"id": "you-nav",
+					"path": [
+						1,
+						1
+					]
+				},
+				"type": "view"
+			},
+			"nitro": {
+				"selector": {
+					"id": "you-nav",
+					"path": [
+						1,
+						2
+					]
+				},
+				"type": "view"
+			},
+			"orbsBalance": {
+				"selector": "orbs-balance",
+				"type": "view"
 			}
 		}
+	},
+	"ChannelList": {
+		"match": {
+			"selector": "channel-list-panel",
+			"type": "view"
+		},
+		"slots": {
+			"channel": {
+				"selector": {
+					"id": "navigation.channel",
+					"family": true
+				},
+				"type": "view"
+			},
+			"channelName": {
+				"selector": {
+					"id": "navigation.channel",
+					"family": true,
+					"path": [
+						0,
+						1
+					]
+				},
+				"type": "text"
+			},
+			"categoryName": {
+				"selector": {
+					"id": "navigation.category",
+					"family": true,
+					"path": [
+						0,
+						0
+					]
+				},
+				"type": "text"
+			}
+		}
+	},
+	"ChannelDetails": {
+		"match": {
+			"selector": "channel.details",
+			"type": "view"
+		},
+		"slots": {
+			"channelName": {
+				"selector": {
+					"id": "channel.details",
+					"path": [
+						0,
+						1,
+						0,
+						0,
+						1,
+						0
+					]
+				},
+				"type": "text"
+			}
+		}
+	},
+	"MemberProfile": {
+		"match": {
+			"selector": "profile-scroll",
+			"type": "scroll"
+		},
+		"slots": {}
 	}
 } as const

@@ -1,0 +1,18 @@
+{
+	"format": 1,
+	"id": "dev.benjii.declutter",
+	"name": "Declutter",
+	"description": "Hide Discord cosmetics and customize Settings and long-press layouts.",
+	"author": "Benjii <463702169443368970>",
+	"contributors": ["kmmiio99o"],
+	"icon": "MagicWandIcon",
+	"version": "0.0.53",
+	"dependencies": {
+		"sabicord.api": {
+			"version": ">=2 <3"
+		}
+	},
+	"dist": {
+		"script": "index.js"
+	}
+}

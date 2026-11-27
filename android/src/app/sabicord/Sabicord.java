@@ -1,5 +1,7 @@
 package app.sabicord;
 
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 
 import java.io.File;
@@ -168,6 +170,8 @@ public final class Sabicord implements IXposedHookLoadPackage {
                                 try {
                                     byte[] frame = (byte[]) call.args[1];
                                     runtime.inspectGateway(frame);
+                                    byte[] classicTyping = runtime.rewriteIncomingTyping(frame);
+                                    if (classicTyping != null) frame = classicTyping;
                                     // Events on owned views and canceled GIF picks are consumed here.
                                     byte[] commands = frame.length == 0 ? null : runtime.filterCommands(frame);
                                     if (commands != null) frame = commands;
@@ -192,6 +196,11 @@ public final class Sabicord implements IXposedHookLoadPackage {
         app.sabicord.plugins.Avatars avatars = new app.sabicord.plugins.Avatars(props, new File(root, "cache/avatars.json"), diagnostics);
         for (PluginRepository.Plugin plugin : plugins.list(new java.util.ArrayList<>())) avatars.want(plugin.people);
         ThemesPage page = new ThemesPage(themes, plugins, runtime, avatars, diagnostics);
+        Handler settingsMain = new Handler(Looper.getMainLooper());
+        runtime.setSettingsPresentation((plugin, node) -> settingsMain.post(() -> {
+            View anchor = views == null ? null : views.get(node);
+            if (anchor != null) page.openPluginSettings(plugin, anchor);
+        }), id -> settingsMain.post(() -> page.closePluginSettings(id)));
         settings = new SettingsEntry(props, row -> status(row, themes, plugins), page::open);
         // Surfaces reads guest colours before the recolourer changes them.
         java.util.List<OpVisitor> walkers = new java.util.ArrayList<>();
