@@ -408,7 +408,12 @@ public final class PluginRuntime {
                 classicTyping.remove(args.getInt("id"), plugin.id);
                 return null;
             case "chat.gifProviders":
-                gifProviders.configure(plugin.id, args.getJSONObject("settings"));
+                try {
+                    gifProviders.configure(plugin.id, args.getJSONObject("settings"));
+                } catch (IllegalStateException error) {
+                    DeepLink.toast(error.getMessage());
+                    throw error;
+                }
                 return null;
             case "gateway.on":
                 return Integer.toString(gateway.add(plugin.id, args.getString("event"), args.getInt("callback")));

@@ -88,7 +88,9 @@ final class GifProviders {
     }
 
     void configure(String owner, JSONObject args) {
-        if (!supported) return;
+        if (!supported) {
+            throw new IllegalStateException("GIF Providers cannot start on this Discord build. Update Sabicord for your Discord version.");
+        }
         config = args.optBoolean("giphy") || args.optBoolean("tenor") ? new Config(owner, args) : null;
         pending.clear();
         latest.clear();
