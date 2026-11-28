@@ -106,6 +106,12 @@ For a surface without a named entry, `ui.find`, `ui.add`, `ui.patch`, `ui.hide`,
 accept a semantic ID or a relative selector with `id`, `parents` and a zero-based child `path`.
 Register a rule before its screen opens and let Phoenix apply it when the target appears.
 
+Use `ui.observeAvatars(selector, listener)` to follow the user IDs identified by Discord avatar images under semantic anchors.
+The listener receives a map from anchor ID to user ID when the visible identities change. Default avatar images carry no user ID.
+
+Use `net.watchText(url, interval, delay, listener)` for an HTTPS feed. The host downloads on a background thread and
+retries a failed request after one minute. Times are milliseconds. Both subscriptions return a disposer and stop when the plugin stops.
+
 ## Discord APIs
 
 Import the client APIs from `@sabicord/discord`.

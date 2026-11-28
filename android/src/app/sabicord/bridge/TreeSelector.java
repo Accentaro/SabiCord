@@ -28,6 +28,7 @@ public final class TreeSelector {
         final String property, value, type;
         final int parents;
         final boolean fragment;
+        final String[] rowProps, leadingTextProps;
 
         Descendant(JSONObject json) {
             property = json.optString("prop");
@@ -35,12 +36,41 @@ public final class TreeSelector {
             value = json.optString(fragment ? "includes" : "value");
             type = json.optString("type");
             parents = json.optInt("parents");
+            rowProps = propertyNames(json.optJSONArray("withProps"));
+            leadingTextProps = propertyNames(json.optJSONArray("leadingTextProps"));
+            if (rowProps.length != 0) {
+                if (!"view".equals(type) || leadingTextProps.length == 0 || !property.isEmpty() || parents != 0)
+                    throw new IllegalArgumentException("invalid text row query");
+                return;
+            }
             if (!DESCENDANT_PROPERTIES.contains(property)
                     || (fragment && (!("uri".equals(property) || "placeholder".equals(property)) || json.has("value")))
                     || ("timeline".equals(property) ? !"present".equals(value) : value.isEmpty())
                     || parents < 0 || parents > 8) {
                 throw new IllegalArgumentException("invalid descendant query");
             }
+        }
+
+        private static String[] propertyNames(JSONArray names) {
+            if (names == null) return new String[0];
+            if (names.length() == 0 || names.length() > 12) throw new IllegalArgumentException("invalid property list");
+            String[] result = new String[names.length()];
+            for (int i = 0; i < result.length; i++) result[i] = names.optString(i);
+            return result;
+        }
+
+        private static boolean hasProps(NodeTree tree, NodeTree.Node node, String[] names) {
+            for (String name : names) if (!node.props.containsKey(tree.propertyId(name))) return false;
+            return true;
+        }
+
+        boolean isTextRow(NodeTree tree, NodeTree.Node row) {
+            if (!type.equals(row.type) || row.children.length == 0 || !hasProps(tree, row, rowProps)) return false;
+            NodeTree.Node first = tree.get(row.children[0]);
+            // Phoenix can wrap styled display text in a single-child accessibility view.
+            for (int depth = 0; depth < 12 && first != null && "view".equals(first.type) && first.children.length == 1; depth++)
+                first = tree.get(first.children[0]);
+            return first != null && "text".equals(first.type) && hasProps(tree, first, leadingTextProps);
         }
 
         boolean matches(String text) {
@@ -160,7 +190,8 @@ public final class TreeSelector {
 
     private void findDescendant(NodeTree tree, NodeTree.Node node, int property, int depth, List<NodeTree.Node> result) {
         if (node == null || depth > 12) return;
-        boolean matches = "timeline".equals(descendant.property)
+        boolean matches = descendant.rowProps.length != 0 ? descendant.isTextRow(tree, node)
+                : "timeline".equals(descendant.property)
                 ? "image".equals(node.type) && node.props.containsKey(property)
                 : descendant.matches(node.string(property));
         if (depth >= descendant.parents && matches) {

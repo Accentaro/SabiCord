@@ -202,6 +202,15 @@ public final class Sabicord implements IXposedHookLoadPackage {
         for (PluginRepository.Plugin plugin : plugins.list(new java.util.ArrayList<>())) avatars.want(plugin.people);
         ThemesPage page = new ThemesPage(themes, plugins, runtime, avatars, diagnostics);
         Handler settingsMain = new Handler(Looper.getMainLooper());
+        app.sabicord.settings.QuotePopup quotePopup = new app.sabicord.settings.QuotePopup(tree, props, () -> views, runtime, themes::active);
+        runtime.setQuotePopup(quotePopup);
+        XposedHelpers.findAndHookMethod(android.app.Activity.class, "dispatchTouchEvent", android.view.MotionEvent.class, new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam call) {
+                android.view.MotionEvent event = (android.view.MotionEvent) call.args[0];
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && runtime.quoteEnabled())
+                    quotePopup.touch((android.app.Activity) call.thisObject, event);
+            }
+        });
         runtime.setSettingsPresentation((plugin, node) -> settingsMain.post(() -> {
             View anchor = views == null ? null : views.get(node);
             if (anchor != null) page.openPluginSettings(plugin, anchor);

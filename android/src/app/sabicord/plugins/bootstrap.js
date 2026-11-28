@@ -105,6 +105,13 @@
 			},
 			net: {
 				/** Blocking GET; runs on the plugin thread, never Discord's. */
+				watchText: (url, interval, delay, listener) => registration('net.watchText', bind => {
+					const callback = bind(() => {
+						const text = call('net.takeText', { plugin: id, id: callback });
+						if (text !== null) listener(text);
+					});
+					return { url, interval, delay, callback };
+				}, 'net.unwatchText'),
 				fetchText: url => call('net.fetchText', { url }),
 			},
 			log: message => call('log', { plugin: id, message: String(message) }),
@@ -143,7 +150,12 @@
 				openSettings: () => call('navigation.open', { target: 'settings' }) === true,
 			},
 			ui: {
+                quoteEnable: () => call('quote.enable', { plugin: id }),
+                quoteOpen: (settings, callback) => call('quote.open', { plugin: id, settings, callback: register(id, callback, true) }),
 				excludeRulesWhile: semantic => registration('ui.excludeRulesWhile', { semantic }, 'ui.removeRule'),
+				observeAvatars: (selector, listener) => registration('ui.rule', bind => ({
+					selector, action: 'observeAvatars', data: { callback: bind(listener) },
+				}), 'ui.removeRule'),
 				find: selector => call('ui.find', { plugin: id, selector }),
 				scope: (scope, relative) => ({ ...relative, scope }),
 				oneOf: alternatives => ({ alternatives }),

@@ -122,13 +122,13 @@ export type UiRelativeSelector = {
 	/** Select the previous sibling after following parents and path. */
 	previousSibling?: boolean
 	type?: string
-	/** Refine the anchor to a descendant with an exact property value. */
+	/** Refine the anchor to a descendant by property value or by the structure of a native text row. */
 	descendant?: {
 		prop: 'uri' | 'accessibilityId' | 'accessibilityLabel' | 'text'
 		value: string
 		parents?: number
 		type?: string
-	}
+	} | { type: 'view'; withProps: readonly string[]; leadingTextProps: readonly string[] }
 }
 
 export type UiReference =
@@ -219,7 +219,11 @@ export interface Host {
 	info: PluginInfo
 	cleanup(fn: () => void): void
 	storage: { get(key: string): unknown; set(key: string, value: unknown): void }
-	net: { fetchText(url: string): string }
+	net: {
+		fetchText(url: string): string
+		/** Refresh an HTTPS feed off the plugin thread. Intervals and initial delay are milliseconds. */
+		watchText?(url: string, interval: number, delay: number, listener: (text: string) => void): () => void
+	}
 	log(message: unknown): void
 	defer(fn: () => void): void
 	messages: { onBeforeSend(handler: (message: Message) => void): () => void }
@@ -238,6 +242,8 @@ export interface Host {
 	ui: {
 		/** Suspend this pluginâ€™s presentation rules while the native scene marker is mounted. */
 		excludeRulesWhile?(semantic: string): () => void
+		/** Reports changes to Discord user avatars under the selected semantic anchors. */
+		observeAvatars?(selector: UiSelector, listener: (users: Record<string, string>) => void): () => void
 		find(selector: UiSelector): UiNode[]
 		/** Apply a relative selector only when its scope resolves to one native node. */
 		scope?(scope: UiSelector, relative: UiRelativeSelector): UiSelector

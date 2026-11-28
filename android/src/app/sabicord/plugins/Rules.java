@@ -49,6 +49,7 @@ public final class Rules implements OpVisitor {
         final boolean hide, replace, fitScroll;
         final Map<Integer, RuleValues.Value> patch;
         final Templates.Element element;
+        AvatarObserver avatars;
         final Slide slide;
         final ChildLimit childLimit;
         final Map<Integer, Templates.Copy> copies = new HashMap<>();
@@ -188,6 +189,7 @@ public final class Rules implements OpVisitor {
                 if (data == null) throw new IllegalArgumentException("expected a child count condition");
                 childLimit = new ChildLimit(data);
                 break;
+            case "observeAvatars":
             case "hide":
             case "fitScrollViewport":
                 break;
@@ -205,8 +207,10 @@ public final class Rules implements OpVisitor {
         Slide slide = slideOptions == null ? null : new Slide(slideOptions, values);
         synchronized (tree) {
             int id = ++nextRule;
-            rules.put(id, new Rule(owner, selector, action.equals("hide"), action.equals("replace"),
-                    action.equals("fitScrollViewport"), patch, element, slide, childLimit));
+            Rule rule = new Rule(owner, selector, action.equals("hide"), action.equals("replace"),
+                    action.equals("fitScrollViewport"), patch, element, slide, childLimit);
+            if (action.equals("observeAvatars")) rule.avatars = new AvatarObserver(data.optInt("callback"), values.key("uri"));
+            rules.put(id, rule);
             return id;
         }
     }
@@ -272,6 +276,10 @@ public final class Rules implements OpVisitor {
             for (Rule rule : rules.values()) {
                 boolean suspended = excluded.contains(rule.owner);
                 List<NodeTree.Node> matches = suspended ? Collections.emptyList() : rule.selector.find(tree);
+                if (rule.avatars != null) {
+                    rule.avatars.update(tree, matches, events);
+                    continue;
+                }
                 if (rule.fitScroll) {
                     if (matches.size() == 1 && maxHeight >= 0 && "scroll".equals(matches.get(0).type)) {
                         NodeTree.Node node = matches.get(0);

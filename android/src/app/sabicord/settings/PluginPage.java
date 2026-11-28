@@ -180,6 +180,7 @@ final class PluginPage {
         switch (node.optString("$")) {
             case "TableReorderRow": return reorderRow(props);
             case "TableRow": return tableRow(props);
+            case "TableTextRow": return textRow(props);
             case "TableSwitchRow": return switchRow(props);
             case "TableRadioRow": return radio == null ? null : radioRow(props, radio);
             case "TableSliderRow": return sliderRow(props);
@@ -275,6 +276,28 @@ final class PluginPage {
         if (trailing != null) row.addView(trailingView(trailing));
         JSONObject press = props.optJSONObject("onPress");
         if (press != null) ui.pressable(row, () -> handler.call(press.optInt("$cb"), null));
+        return row;
+    }
+
+    private View textRow(JSONObject props) {
+        LinearLayout row = frame(props, ui.strong);
+        JSONObject callback = props.optJSONObject("onValueChange");
+        if (callback == null) return row;
+        ui.pressable(row, () -> {
+            android.widget.EditText input = new android.widget.EditText(ui.activity);
+            input.setSingleLine(true);
+            input.setFilters(new android.text.InputFilter[] {
+                    new android.text.InputFilter.LengthFilter(Math.max(0, props.optInt("maxLength")))
+            });
+            input.setText(props.optString("value"));
+            input.setSelection(input.length());
+            new android.app.AlertDialog.Builder(ui.activity)
+                    .setTitle(props.optString("label")).setView(input)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(android.R.string.ok, (dialog, which) ->
+                            handler.call(callback.optInt("$cb"), json(input.getText().toString())))
+                    .show();
+        });
         return row;
     }
 

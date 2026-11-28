@@ -1,0 +1,17 @@
+{
+	"format": 1,
+	"id": "dev.benjii.quoter",
+	"name": "Quoter",
+	"description": "Create quote images from messages.",
+	"author": "Benjii <463702169443368970>",
+	"icon": "QuoteIcon",
+	"version": "1.0.3",
+	"dependencies": {
+		"sabicord.api": {
+			"version": ">=2 <3"
+		}
+	},
+	"dist": {
+		"script": "index.js"
+	}
+}

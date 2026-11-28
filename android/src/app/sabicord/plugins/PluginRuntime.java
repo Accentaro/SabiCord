@@ -49,6 +49,7 @@ public final class PluginRuntime {
     private final Gateway gateway = new Gateway((id, json) -> callback(id, json, null));
     private final Map<Integer, String> classicTyping = new ConcurrentHashMap<>();
     private int nextClassicTypingRule;
+    private final TextFeeds feeds;
     private final CachedStores stores;
     private JsEngine engine;
     private volatile ChatBridge chat;
@@ -57,6 +58,11 @@ public final class PluginRuntime {
     private PropTable props;
     private Rules rules;
     private Events events;
+    private app.sabicord.settings.QuotePopup quotePopup;
+    private volatile boolean quoteEnabled;
+    public boolean quoteEnabled() { return quoteEnabled; }
+    public void setQuotePopup(app.sabicord.settings.QuotePopup popup) { quotePopup = popup; }
+
     private GifProviders gifProviders;
     private Decorate decorate;
     private volatile Pickers pickers;
@@ -68,6 +74,7 @@ public final class PluginRuntime {
         this.repository = repository;
         stores = new CachedStores(storeRoot);
         this.diagnostics = diagnostics;
+        feeds = new TextFeeds(id -> callback(id, null, null), diagnostics);
     }
 
     /** Theme packages the plugins registered in preInit. */
@@ -271,6 +278,7 @@ public final class PluginRuntime {
     }
 
     private void unload(String id) {
+        if ("dev.benjii.quoter".equals(id)) { quoteEnabled = false; if (quotePopup != null) quotePopup.close(); }
         Consumer<String> closer = settingsCloser;
         if (closer != null) closer.accept(id);
         engine.eval("__sabicord.stop(" + JSONObject.quote(id) + ")", id, START_TIMEOUT_MS);
@@ -393,6 +401,14 @@ public final class PluginRuntime {
                 Files.write(file, storage.toString().getBytes(StandardCharsets.UTF_8));
                 return null;
             }
+            case "net.watchText":
+                return Integer.toString(feeds.watch(plugin.id, args.getString("url"), args.getInt("callback"),
+                        args.getLong("interval"), args.getLong("delay")));
+            case "net.takeText":
+                return feeds.take(plugin.id, args.getInt("id"));
+            case "net.unwatchText":
+                feeds.remove(plugin.id, args.getInt("id"));
+                return null;
             case "net.fetchText":
                 return JSONObject.quote(new String(Files.download(args.getString("url")), StandardCharsets.UTF_8));
             case "chat.insertText": {
@@ -439,6 +455,14 @@ public final class PluginRuntime {
             case "clipboard.writeText":
                 DeepLink.clipboard(args.getString("text"));
                 return null;
+            case "quote.enable":
+            case "quote.open": {
+                if (plugin == null || !"dev.benjii.quoter".equals(plugin.id) ) return "false";
+                if ("quote.enable".equals(name)) quoteEnabled = true;
+                else if (quotePopup == null) return "false";
+                else quotePopup.open(plugin, args.getJSONObject("settings"), args.getInt("callback"));
+                return "true";
+            }
             case "ui.find": {
                 JSONArray matches = new JSONArray();
                 synchronized (tree) {

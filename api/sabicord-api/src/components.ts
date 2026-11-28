@@ -149,6 +149,11 @@ export const TableRowGroup = element<GroupProps>('TableRowGroup')
 export const TableRow = element<TableRowProps>('TableRow', true, props => nativeRow(props, 'settings.row.appearance'))
 export const Button = TableRow
 export const IconButton = element<TableRowProps>('TableRow', true, props => nativeRow(props, 'you_bar_notifications_button', false))
+export const TableTextRow = element<RowProps & {
+	value: string
+	maxLength: number
+	onValueChange(value: string): void
+}>('TableTextRow', true)
 export const TableSwitchRow = element<TableSwitchRowProps>('TableSwitchRow', true, props =>
 	nativeControl('TableSwitchRow', props, 60))
 export const Switch = TableSwitchRow
