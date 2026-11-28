@@ -354,21 +354,21 @@ public final class ThemesPage {
 
     /** A plugin's settings page. The plugin describes it; it is drawn again from a fresh description after each change. */
     private void pluginSettings(PluginRepository.Plugin plugin) {
-        pluginSettings(plugin, ui);
+        pluginSettings(plugin, ui, false);
     }
 
     public void openPluginSettings(PluginRepository.Plugin plugin, View from) {
         Activity host = activityOf(from.getContext());
         if (host == null || host.isFinishing() || host.isDestroyed() || !from.isAttachedToWindow()
                 || !runtime.hasSettings(plugin.id)) return;
-        pluginSettings(plugin, new Ui(host, themes.active()));
+        pluginSettings(plugin, new Ui(host, themes.active()), true);
     }
 
     public void closePluginSettings(String pluginId) {
         if (pluginDialog != null && pluginId.equals(pluginDialogOwner)) pluginDialog.dismiss();
     }
 
-    private void pluginSettings(PluginRepository.Plugin plugin, Ui ui) {
+    private void pluginSettings(PluginRepository.Plugin plugin, Ui ui, boolean fromSurface) {
         if (pluginDialog != null && pluginDialog.isShowing()) return;
         LinearLayout rows = new LinearLayout(ui.activity);
         rows.setOrientation(LinearLayout.VERTICAL);
@@ -378,7 +378,7 @@ public final class ThemesPage {
         runtime.setPickers(new PluginPickers(ui, diagnostics, () -> main.post(draw[0])));
         draw[0] = () -> {
             try {
-                String tree = runtime.settings(plugin.id);
+                String tree = runtime.settings(plugin.id, fromSurface);
                 if (tree == null) return;
                 rows.removeAllViews();
                 drawer.render(rows, new org.json.JSONObject(tree));

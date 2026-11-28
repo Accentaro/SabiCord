@@ -9,8 +9,8 @@ const emoji: UiTextRewrite = {
 	trim: '[[:White_Space:]・·•|│┃\\-]',
 }
 
-function titlePrefix(path: readonly number[]): UiTextRewrite {
-	return { ...emoji, source: { path, at: 'prefix' } }
+function titlePrefix(path: readonly number[], allowInterior = false): UiTextRewrite {
+	return { ...emoji, source: { path, at: 'prefix', allowInterior } }
 }
 
 export function hideChannelEmoji(rewrite: RewriteText) {
@@ -24,9 +24,9 @@ export function hideChannelEmoji(rewrite: RewriteText) {
 	const remove = [
 		rewrite(row, { text: emoji }),
 		rewrite(expandedVoiceTitle, { text: emoji }),
-		rewrite(channel, { accessibilityLabel: titlePrefix(row.path ?? []) }),
+		rewrite(channel, { accessibilityLabel: titlePrefix(row.path ?? [], true) }),
 		rewrite({ ...channel, requirePath: expandedVoiceTitlePath, type: 'view' }, {
-			accessibilityLabel: titlePrefix(expandedVoiceTitlePath),
+			accessibilityLabel: titlePrefix(expandedVoiceTitlePath, true),
 		}),
 		rewrite(ChannelList.slots.categoryName.selector, { text: emoji }),
 		rewrite(header, { text: emoji, accessibilityLabel: titlePrefix([]) }),

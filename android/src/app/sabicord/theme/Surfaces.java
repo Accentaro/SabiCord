@@ -1,14 +1,15 @@
 package app.sabicord.theme;
 
-import android.graphics.Bitmap;
+import android.graphics.drawable.Drawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import app.sabicord.bridge.Batch;
 import app.sabicord.bridge.HostViews;
@@ -31,16 +32,30 @@ public final class Surfaces implements OpVisitor {
     private final int backgroundProp;
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile CompiledTheme theme = CompiledTheme.NONE;
+    private volatile HostViews hostViews;
+    private final AtomicBoolean redrawQueued = new AtomicBoolean();
 
+    private final Set<Long> stockSurfaces = new HashSet<>();
     private final Map<Integer, String> types = new HashMap<>();
     private final Map<Integer, Integer> parentOf = new HashMap<>();
     private final Map<Integer, Long> surfaces = new HashMap<>();
+    private final Map<Integer, View> applied = new HashMap<>();
 
-    public Surfaces(PropTable props) { backgroundProp = props.id("background"); }
+    public Surfaces(PropTable props) {
+        backgroundProp = props.id("background");
+        Stock stock = Stock.get();
+        for (int base = 0; base < Stock.BASES.length; base++) {
+            for (String token : ThemeCompiler.SURFACE_TOKENS) {
+                Long colour = stock.resolve(token, base);
+                if (colour != null) stockSurfaces.add(colour);
+            }
+        }
+    }
 
-    public void setTheme(CompiledTheme theme) { this.theme = theme; }
-
-    private boolean active() { return theme.art != null; }
+    public void setTheme(CompiledTheme theme) {
+        this.theme = theme;
+        requestRedraw();
+    }
 
     // ---- from the op stream (guest thread) ------------------------------------------------------------------------
 
@@ -64,9 +79,9 @@ public final class Surfaces implements OpVisitor {
 
     @Override
     public synchronized void value(Batch batch, int node, int prop, int tag, int at, boolean topLevel) {
-        if (!topLevel || prop != backgroundProp || tag != 4 || !active()) return;
-        long colour = OpWalker.readI64(batch.bytes(), at);
-        if (theme.surfaces.contains(colour)) surfaces.put(node, colour);
+        if (!topLevel || prop != backgroundProp) return;
+        Long colour = tag == 4 ? OpWalker.readI64(batch.bytes(), at) : null;
+        if (colour != null && stockSurfaces.contains(colour)) surfaces.put(node, colour);
         else surfaces.remove(node);
     }
 
@@ -74,25 +89,49 @@ public final class Surfaces implements OpVisitor {
 
     /** After the host applied a batch: make sure every surface view shows the artwork. */
     public void apply(HostViews views) {
+        hostViews = views;
+        if (theme.art != null) requestRedraw();
+    }
+
+    private void requestRedraw() {
+        if (redrawQueued.compareAndSet(false, true)) main.post(() -> {
+            redrawQueued.set(false);
+            refresh();
+        });
+    }
+
+    private void refresh() {
+        HostViews views = hostViews;
+        if (views == null) return;
         CompiledTheme current = theme;
-        Bitmap art = current.art;
-        if (art == null) return;
-        List<int[]> pending = new ArrayList<>();
-        synchronized (this) {
+        Map<Integer, Integer> pending = new HashMap<>();
+        if (current.art != null) synchronized (this) {
             for (Map.Entry<Integer, Long> entry : surfaces.entrySet()) {
-                if (insideList(entry.getKey())) continue;
-                Long themed = current.map("bg", entry.getValue());
-                long overlay = themed == null ? entry.getValue() : themed;
-                pending.add(new int[] {entry.getKey(), (int) overlay});
+                long stock = entry.getValue();
+                if (!current.surfaces.contains(stock) || insideList(entry.getKey())) continue;
+                Long themed = current.map("bg", stock);
+                pending.put(entry.getKey(), (int) (themed == null ? stock : themed));
             }
         }
+        applied.entrySet().removeIf(entry -> {
+            View view = entry.getValue();
+            if (pending.containsKey(entry.getKey()) && views.get(entry.getKey()) == view) return false;
+            Drawable background = view.getBackground();
+            if (background instanceof ArtworkDrawable) view.setBackground(((ArtworkDrawable) background).original);
+            return true;
+        });
         int floor = current.token("BACKGROUND_BASE_LOWEST", 0xff000000) | 0xff000000;
-        main.post(() -> {
-            for (int[] surface : pending) {
-                View view = views.get(surface[0]);
-                if (view == null || view.getBackground() instanceof ArtworkDrawable) continue;
-                view.setBackground(new ArtworkDrawable(art, view, current.artOpacity, floor, surface[1]));
+        pending.forEach((id, overlay) -> {
+            View view = views.get(id);
+            if (view == null) return;
+            Drawable background = view.getBackground();
+            if (background instanceof ArtworkDrawable) {
+                ArtworkDrawable artwork = (ArtworkDrawable) background;
+                if (artwork.theme == current && artwork.overlay == overlay) return;
+                background = artwork.original;
             }
+            view.setBackground(new ArtworkDrawable(current, view, background, floor, overlay));
+            applied.put(id, view);
         });
     }
 

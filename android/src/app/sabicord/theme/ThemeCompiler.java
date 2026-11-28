@@ -21,7 +21,7 @@ public final class ThemeCompiler {
     private static final Pattern BORDER = Pattern.compile("BORDER|DIVIDER|OUTLINE|STROKE");
     private static final Pattern FOREGROUND = Pattern.compile("(^|_)(TEXT|ICON|LINK|FOREGROUND|FG)(_|$)|^TEXT_|^INTERACTIVE_");
     /** The base surfaces that show the background artwork. */
-    private static final String[] SURFACE_TOKENS = {"BACKGROUND_BASE_LOWEST", "BACKGROUND_BASE_LOWER", "BACKGROUND_BASE_LOW"};
+    static final String[] SURFACE_TOKENS = {"BACKGROUND_BASE_LOWEST", "BACKGROUND_BASE_LOWER", "BACKGROUND_BASE_LOW"};
 
     private ThemeCompiler() {}
 
@@ -113,7 +113,7 @@ public final class ThemeCompiler {
             }
         }
         return new CompiledTheme(colours, roles, tokens, surfaces, art, opacity, dimming,
-                ThemeSurfaceRules.compile(theme.surfaceRules, tokens));
+                ThemeSurfaceRules.compile(theme.surfaceRules, tokens, base));
     }
 
     private static void vote(Map<Long, Map<Long, Integer>> votes, long from, long to) {

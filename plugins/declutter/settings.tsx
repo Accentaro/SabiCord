@@ -15,7 +15,7 @@ export const schema = definePluginSettings({
 	questDock: { type: 'switch', label: 'Quest Dock', default: true },
 	youTabQuestsButton: { type: 'switch', label: 'Hide Quests button', default: true },
 	youTabShopButton: { type: 'switch', label: 'Hide Shop button', default: true },
-	youTabNitroButton: { type: 'switch', label: 'Hide Nitro button', default: true },
+	youTabNitroButton: { type: 'switch', label: 'Hide Nitro button and upsells', default: true },
 	youTabOrbsBalance: { type: 'switch', label: 'Hide Orbs balance', default: true },
 	wishlist: { type: 'switch', label: 'Wishlist & Board', default: true },
 	boostGoal: { type: 'switch', label: 'Boost Goal', default: true },
@@ -36,8 +36,8 @@ export const youPageSettings = [
 
 const editorSettings = ['customizeSettings', 'customizeMessageActions'] as const
 
-export default function SettingsComponent({ api: { settings, setSettings } }: SettingsProps<Settings>) {
-	const editor = renderEditor()
+export default function SettingsComponent({ api: { settings, setSettings }, fromSurface }: SettingsProps<Settings>) {
+	const editor = fromSurface === false ? undefined : renderEditor()
 	if (editor) return editor
 	return (
 		<Page>

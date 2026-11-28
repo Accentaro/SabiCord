@@ -1,0 +1,21 @@
+{
+	"obsidian/obsidian": {
+		"paletteBase": "midnight",
+		"description": "Pure black, hairline borders and quiet silver accents.",
+		"roles": {
+			"bg": { "#97979f1f": "#a1a1a820", "#5865f2": "#757577" },
+			"fg": { "#98a7f9": "#c2c2c8" }
+		},
+		"surfaces": {
+			"GuildBarServerIndicator": { "decorate": { "color": "#c2c2c8" } },
+			"MessageTimestamp": { "color": "#a8a8af" },
+			"SearchSelectedTabLabel": { "textTint": "#c2c2c8" },
+			"DevToolsButton": { "background": "#080808", "borderWidth": 1, "borderColor": "#58585e", "radius": 24 },
+			"ExpressionPickerTrack": { "background": "#101010" },
+			"ExpressionPickerIndicator": { "opacity": 0 },
+			"ExpressionPickerTabLabel": { "textTint": { "light": "#81828a" } },
+			"ExpressionPickerSelectedTabLabel": { "textTint": { "light": "#dcdcdf" } },
+			"ExpressionPickerSelectedTab": { "borderWidth": 1, "borderColor": "#aaaab0", "radius": 10 }
+		}
+	}
+}

@@ -1,11 +1,16 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { call } from '../sabi.mjs'
 
+const pickerSegment = { id: 'xp-tabs-control:segment:1', within: 'xp-sheet' }
+const pickerTab = { id: 'xp-tabs-control', family: true, within: 'xp-sheet' }
+const selectedPickerTab = { ...pickerTab, selected: true }
+
 const sources = {
 	GuildBar: {
 		match: { id: 'navigation.messages', parents: 3 },
 		slots: { messages: 'navigation.messages' },
 	},
+	GuildBarServerIndicator: { match: { id: 'navigation.server', family: true, path: [0, 0] }, slots: {} },
 	YouBar: {
 		match: { id: 'you_bar_notifications_button', parents: 3 },
 		slots: { profile: 'you_bar_profile_button', notifications: 'you_bar_notifications_button' },
@@ -53,6 +58,11 @@ const sources = {
 		},
 	},
 	MemberProfile: { match: 'profile-scroll', slots: {} },
+	ExpressionPickerTrack: { match: { ...pickerSegment, parents: 3 }, slots: {} },
+	ExpressionPickerIndicator: { match: { ...pickerSegment, parents: 2, path: [0, 1] }, slots: {} },
+	ExpressionPickerTabLabel: { match: { ...pickerTab, path: [0, 0] }, slots: {} },
+	ExpressionPickerSelectedTabLabel: { match: { ...selectedPickerTab, path: [0, 0] }, slots: {} },
+	ExpressionPickerSelectedTab: { match: selectedPickerTab, slots: {} },
 }
 
 const file = new URL('../../api/surfaces.json', import.meta.url)

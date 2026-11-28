@@ -95,6 +95,7 @@ final class RuleValues {
         String at = source.optString("at");
         if (!("prefix".equals(at) || "suffix".equals(at))) throw new IllegalArgumentException("invalid label position");
         boolean prefix = at.equals("prefix");
+        boolean allowInterior = source.optBoolean("allowInterior");
         return (node, key) -> {
             String label = node.string(key);
             if (label == null) return UNCHANGED;
@@ -105,11 +106,18 @@ final class RuleValues {
                 title = sources.size() == 1 ? sources.get(0) : null;
             }
             String name = title == null || !"text".equals(title.type) ? null : title.string(textKey);
-            if (name == null || name.isEmpty() || !(prefix ? label.startsWith(name) : label.endsWith(name))) return UNCHANGED;
+            if (name == null || name.isEmpty()) return UNCHANGED;
+            int offset = -1;
+            if (prefix && label.startsWith(name)) offset = 0;
+            else if (!prefix && label.endsWith(name)) offset = label.length() - name.length();
+            else if (allowInterior) {
+                int match = label.indexOf(name);
+                if (match == label.lastIndexOf(name)) offset = match;
+            }
+            if (offset < 0) return UNCHANGED;
             String replacement = rewrite.remove(name);
             if (name.equals(replacement)) return UNCHANGED;
-            return prefix ? replacement + label.substring(name.length())
-                    : label.substring(0, label.length() - name.length()) + replacement;
+            return label.substring(0, offset) + replacement + label.substring(offset + name.length());
         };
     }
 

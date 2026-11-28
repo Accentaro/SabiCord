@@ -53,6 +53,8 @@ For TypeScript in an editor, point your project at the packages under `api/` and
 Declare settings once. `definePluginSettings` gives the plugin typed values, saves changes, and renders a
 default page. The fields support switches, sliders, choices, and values kept for a custom page. A
 `SettingsComponent` can render the same settings with a custom layout and save them through `setSettings`.
+It receives `fromSurface: true` when opened through `ui.openSettings` and `false` when opened from the plugin list.
+Older hosts leave this property unset.
 
 ```ts
 import { definePluginSettings, plugin } from '@sabicord/api'

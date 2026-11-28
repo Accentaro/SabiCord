@@ -50,6 +50,13 @@ public final class CompiledTheme {
         return to == LongMap.ABSENT ? null : to;
     }
 
+    /** An explicit gradient stop override, with the stock alpha for palette matches. */
+    Long gradient(long argb) {
+        LongMap table = roles.get("gradient");
+        long to = table == null ? LongMap.ABSENT : lookup(table, argb);
+        return to == LongMap.ABSENT ? null : to;
+    }
+
     /**
      * Exact matches only, for integer arrays where a value might not be a colour at all. Those arrays also hold style
      * and transition data that uses -1 (the same bits as white) and 0xff000000 as "none"; changing them breaks Back.

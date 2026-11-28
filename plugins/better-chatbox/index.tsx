@@ -6,6 +6,11 @@ import SettingsComponent, { schema } from './settings'
 import type { Settings } from './settings'
 
 // Port of LampDelivery's BetterChatbox. The paths follow the composer and You bar on Phoenix 357200.
+const avatarSize = 60
+const statusSize = 14
+// Phoenix stacks place absolute children from the top-start edge.
+const statusOffset = avatarSize - statusSize - 2
+
 const profile = 'you_bar_profile_button'
 const profileImages: UiSelector = { id: profile, parents: 1, path: [2] }
 const avatarLayer: UiSelector = { id: 'composer', parents: 7 }
@@ -20,7 +25,7 @@ const status: UiReference = { from: profileImages, prop: 'uri', descendants: tru
 
 function avatarNode(settings: Settings, visible: UiValue): UiElement {
 	const children: UiElement[] = [
-		{ type: 'image', props: { uri: avatar, width: 60, height: 60, radius: 9999 } },
+		{ type: 'image', props: { uri: avatar, width: avatarSize, height: avatarSize, radius: 9999 } },
 		{
 			type: 'image',
 			props: {
@@ -37,36 +42,24 @@ function avatarNode(settings: Settings, visible: UiValue): UiElement {
 	]
 	if (settings.showStatus)
 		children.push({
-			type: 'view',
+			type: 'image',
 			props: {
 				absolute: true,
 				paddingBox: true,
-				gravity: 'bottom-end',
-				direction: 'row',
-				align: 'center',
-				justify: 'center',
-				width: 18,
-				height: 18,
+				gravity: 'top-start',
+				margin: [statusOffset, statusOffset, 0, 0],
+				uri: { when: status, then: status, else: 'res://rn_status_online' },
+				width: statusSize,
+				height: statusSize,
 				opacity: { when: status, then: 1, else: 0 },
 			},
-			children: [
-				{
-					type: 'image',
-					props: {
-						uri: { when: status, then: status, else: 'res://rn_status_online' },
-						width: 14,
-						height: 14,
-					},
-				},
-			],
 		})
 	return {
 		type: 'stack',
 		id: 'sabicord.chatbox.avatar',
 		label: 'Your avatar',
-		required: avatar,
 		...animate(visible, settings.animate ? Animation.standard : Animation.none),
-		props: { absolute: true, paddingBox: true, gravity: 'bottom-start', margin: [-7, 0, 0, -3], width: 60, height: 60, role: 'button' },
+		props: { margin: [-7, 0, 0, -2], width: avatarSize, height: avatarSize, role: 'button' },
 		onPress: () => ui.emit(profile, 'press'),
 		onLongPress: () => ui.emit(profile, 'longPress'),
 		children,
@@ -95,7 +88,16 @@ export default plugin({
 					{ padding: { offsetLeft: { when: avatar, then: { when: visible, then: 50, else: 0 }, else: 0 } } },
 					{ slide: { prop: 'padding', children: [[0, 0], [0, 1]], motion: settings.animate ? Animation.standard : Animation.none } },
 				),
-				ui.add(avatarLayer, avatarNode(settings, visible)),
+				// The host stack top-aligns absolute children. Keep the avatar at the bottom inside the overlay.
+				ui.add(avatarLayer, {
+					type: 'view',
+					required: avatar,
+					props: {
+						absolute: true, paddingBox: true, width: '100%', height: '100%',
+						direction: 'column', justify: 'end', align: 'start', pointerEvents: 'box-none',
+					},
+					children: [avatarNode(settings, visible)],
+				}),
 			)
 		}
 		update(settings)

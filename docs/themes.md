@@ -50,6 +50,10 @@ Cover every base (`dark` = Ash, `darker` = Dark, `midnight` = Onyx, `light`). Sa
 Settings > Appearance live; a base the theme leaves out keeps Discord's colours, apart from its raw colours.
 Token names are Discord's semantic tokens; see Valenced-Theme-Keys for what each one paints.
 
+Theme surfaces targeting text can use `textTint` with a colour token, a literal colour, or a map keyed by native
+base. The tint applies to the drawn text when a native worklet controls its colour. A missing base entry leaves
+the native label colour in place. Prefer the ordinary `color` surface style when a worklet does not own the colour.
+
 ## How a theme reaches Phoenix's screens
 
 Phoenix never sees token names: the Rust guest sends finished colours. So Sabicord compiles a theme into tables

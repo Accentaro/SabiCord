@@ -53,6 +53,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
     private Recolour recolour;
     private BaseDetector baseDetector;
     private Themes themes;
+    private ThemeSurfaceRules themeSurfaces;
     private SettingsEntry settings;
     private HostViews views;
     private app.sabicord.plugins.ChatBridge chat;
@@ -90,8 +91,8 @@ public final class Sabicord implements IXposedHookLoadPackage {
         Events events = new Events(tree, props, diagnostics);
         rules = new Rules(tree, props, events, diagnostics);
         decorate = new Decorate(tree, props, diagnostics);
-        themes = new Themes(new File(root, "themes"), recolour, surfaces,
-                new ThemeSurfaceRules(rules, decorate, diagnostics), diagnostics);
+        themeSurfaces = new ThemeSurfaceRules(tree, rules, decorate, diagnostics);
+        themes = new Themes(new File(root, "themes"), recolour, surfaces, themeSurfaces, diagnostics);
         // Plugins first: what their preInit registers (themes, icon, font, emoji packs) is pickable like a package.
         PluginRepository plugins = new PluginRepository(new File(root, "plugins"));
         Perf.lap(diagnostics, "stores");
@@ -242,6 +243,12 @@ public final class Sabicord implements IXposedHookLoadPackage {
                     }
                 });
 
+        // The native motion record layout was verified on 357200.
+        if (!Perf.skip("ops") && versionCode(param) == 357200) {
+            hookMotionColors(param.classLoader, "nativeFrameInto", false);
+            hookMotionColors(param.classLoader, "nativeTick", true);
+        }
+
         // Chat rows: the (View, rows json, ...) overload is the framework-visible one, with no app-specific types.
         if (!Perf.skip("chat")) XposedHelpers.findAndHookMethod("com.discord.chat.presentation.root.ChatViewManager", param.classLoader,
                 "updateRows", View.class, String.class, boolean.class, String.class, int.class, boolean.class,
@@ -257,21 +264,43 @@ public final class Sabicord implements IXposedHookLoadPackage {
                 });
     }
 
+    private void hookMotionColors(ClassLoader loader, String method, boolean tick) {
+        try {
+            XposedHelpers.findAndHookMethod("com.discord.nativeapp.motion.MotionNative", loader,
+                    method, long.class, float.class, int[].class, new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam call) {
+                    if (call.getResult() instanceof int[]) {
+                        recolour.motionFrame((int[]) call.getResult(), tick, views);
+                    }
+                }
+            });
+        } catch (Throwable error) {
+            diagnostics.error("motion colors " + method, error);
+        }
+    }
+
     private void beforeOps(XC_MethodHook.MethodHookParam call) {
         long began = Perf.enabled() ? System.nanoTime() : 0;
         try {
             rules.bind(call.thisObject, (java.lang.reflect.Method) call.method);
             Batch batch = new Batch((byte[]) call.args[0], (Integer) call.args[1]);
-            // First pass: which base painted this batch, so the whole batch is themed for it.
-            baseDetector.reset();
-            String stopped = OpWalker.walk(batch, baseDetector);
-            if (stopped != null) {
-                diagnostics.stopped(stopped);
-                return;
+            int base = baseDetector.hostBase();
+            boolean inferred = base < 0;
+            if (inferred) {
+                baseDetector.reset();
+                String stopped = OpWalker.walk(batch, baseDetector);
+                if (stopped != null) {
+                    diagnostics.stopped(stopped);
+                    return;
+                }
+                base = baseDetector.winner();
             }
-            if (themes.setBase(baseDetector.winner())) {
-                diagnostics.info("base " + themes.baseName() + " (" + baseDetector.describe() + ")");
+            if (themes.setBase(base)) {
+                String source = inferred ? baseDetector.describe() : "host background";
+                diagnostics.info("base " + themes.baseName() + " (" + source + ")");
             }
+            String stopped;
             synchronized (tree) {
                 stopped = OpWalker.walk(batch, visitors);
             }
@@ -298,6 +327,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
             surfaces.apply(views);
             decorate.apply(views);
             rules.apply(views, themes.active());
+            themeSurfaces.apply(views);
             settings.bind(views);
         } catch (Throwable error) {
             diagnostics.error("after applyOps", error);

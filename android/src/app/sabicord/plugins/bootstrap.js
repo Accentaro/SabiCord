@@ -331,12 +331,12 @@
 		hasSettings: id => typeof loaded[id]?.definition?.SettingsComponent === 'function',
 
 		/** The plugin's settings page as JSON ({ $, props, children }), or undefined when it has none. */
-		settings(id) {
+		settings(id, fromSurface) {
 			const component = loaded[id]?.definition?.SettingsComponent;
 			if (typeof component !== 'function') return undefined;
 			for (const callback of pageCallbacks[id] ?? []) delete callbacks[callback];
 			pageCallbacks[id] = [];
-			return serialize(id, component());
+			return serialize(id, component(fromSurface));
 		},
 
 		/** How many message hooks are registered; Java skips messages entirely when there are none. */

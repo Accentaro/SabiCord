@@ -1,7 +1,20 @@
 {
 	"nocturne/nocturne": {
+		"paletteBase": "midnight",
+		"description": "Navy skies and rain-lit cyan under a crescent moon.",
+		"placement": {
+			"areas": { "chat": true, "serverlist": true, "settings": true },
+			"surfaces": { "ChannelList": true }
+		},
 		"roles": {
-			"bg": { "#5865f2": "#1a6fc9" }
+			"bg": { "#5865f2": "#1a6fc9" },
+			"fg": { "#98a7f9": "#a9d9ff" }
+		},
+		"surfaces": {
+			"GuildBar": { "background": "BACKGROUND_BASE_LOWEST" },
+			"GuildBarServerIndicator": { "decorate": { "color": "#e8f7ff" } },
+			"MessageTimestamp": { "color": "#a6c3de" },
+			"SearchSelectedTabLabel": { "textTint": "#a9d9ff" }
 		}
 	}
 }

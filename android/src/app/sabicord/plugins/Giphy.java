@@ -91,17 +91,23 @@ final class Giphy {
         JSONObject images = item.optJSONObject("images");
         if (images == null) return null;
         JSONObject original = images.optJSONObject("original");
+        if (original == null) return null;
+        String id = item.optString("id"), full = original.optString("url");
+        if (!id.matches("[A-Za-z0-9]{1,80}") || !media(full)) return null;
         JSONObject preview = images.optJSONObject(rendition);
-        if (preview == null) preview = original;
-        if (original == null || preview == null) return null;
-        String id = item.optString("id");
-        String small = preview.optString("url");
-        String full = original.optString("url");
-        int width = preview.optInt("width"), height = preview.optInt("height");
-        if (!id.matches("[A-Za-z0-9]{1,80}") || !media(small) || !media(full) || width <= 0 || height <= 0) return null;
+        if (!usablePreview(preview)) {
+            if (!usablePreview(original)) return null;
+            preview = original;
+        }
+        String small = preview.getString("url");
+        int width = preview.getInt("width"), height = preview.getInt("height");
         return new JSONObject().put("id", "giphy:" + id).put("title", item.optString("title"))
                 .put("url", "https://giphy.com/gifs/" + id).put("src", small).put("preview", small)
                 .put("gif_src", full).put("width", width).put("height", height);
+    }
+
+    private static boolean usablePreview(JSONObject image) {
+        return image != null && media(image.optString("url")) && image.optInt("width") > 0 && image.optInt("height") > 0;
     }
 
     private static boolean media(String url) {

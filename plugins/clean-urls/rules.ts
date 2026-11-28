@@ -27,6 +27,12 @@ interface Compiled {
 	redirections: RegExp[]
 }
 
+function serviceDomain(domains: string): string {
+	return `^https?://(?:[a-z0-9-]+\\.)*(?:${domains})(?::\\d+)?(?=[/?#]|$)`
+}
+
+const GoogleDomain = serviceDomain('google\\.(?:com|cat|(?:(?:com|co)\\.)?[a-z]{2})')
+
 /** Our own fallback rules, used until the official list has been downloaded. */
 export const BuiltIn: RuleSet = {
 	providers: {
@@ -39,27 +45,27 @@ export const BuiltIn: RuleSet = {
 				'vero_conv', 'vero_id', 'wickedid', 'srsltid', 'epik', '_ga', '_gl', 'mbid', 'trk', 'trkCampaign', 'sc_cid',
 			],
 		},
-		youtube: { urlPattern: '^https?://(?:[a-z0-9-]+\\.)*(?:youtube\\.com|youtu\\.be)', rules: ['si', 'feature', 'pp', 'embeds_referring_euri', 'source_ve_path'] },
-		spotify: { urlPattern: '^https?://(?:[a-z0-9-]+\\.)*spotify\\.com', rules: ['si', 'context', 'nd', 'dl_branch'] },
-		twitter: { urlPattern: '^https?://(?:[a-z0-9-]+\\.)*(?:twitter\\.com|x\\.com)', rules: ['s', 't', 'ref_src', 'ref_url'] },
-		instagram: { urlPattern: '^https?://(?:[a-z0-9-]+\\.)*instagram\\.com', rules: ['igsh', 'igshid', 'img_index'] },
+		youtube: { urlPattern: serviceDomain('youtube\\.com|youtu\\.be'), rules: ['si', 'feature', 'pp', 'embeds_referring_euri', 'source_ve_path'] },
+		spotify: { urlPattern: serviceDomain('spotify\\.com'), rules: ['si', 'context', 'nd', 'dl_branch'] },
+		twitter: { urlPattern: serviceDomain('twitter\\.com|x\\.com'), rules: ['s', 't', 'ref_src', 'ref_url'] },
+		instagram: { urlPattern: serviceDomain('instagram\\.com'), rules: ['igsh', 'igshid', 'img_index'] },
 		tiktok: {
-			urlPattern: '^https?://(?:[a-z0-9-]+\\.)*tiktok\\.com',
+			urlPattern: serviceDomain('tiktok\\.com'),
 			rules: ['_r', '_t', 'is_from_webapp', 'is_copy_url', 'sender_device', 'sender_web_id', 'share_[a-z_]+', 'u_code', 'tt_from', 'refer', 'enter_from'],
 		},
-		reddit: { urlPattern: '^https?://(?:[a-z0-9-]+\\.)*reddit\\.com', rules: ['share_id', 'rdt', 'ref', 'ref_source', 'context'] },
+		reddit: { urlPattern: serviceDomain('reddit\\.com'), rules: ['share_id', 'rdt', 'ref', 'ref_source', 'context'] },
 		amazon: {
-			urlPattern: '^https?://(?:[a-z0-9-]+\\.)*amazon\\.[a-z.]+',
+			urlPattern: serviceDomain('amazon\\.(?:com|(?:(?:com|co)\\.)?[a-z]{2})'),
 			rules: ['pd_rd_[a-z]+', 'pf_rd_[a-z]+', 'ref_', 'qid', 'sr', 'psc', 'content-id', 'linkCode', 'creativeASIN', '_encoding', 'smid', 'dib', 'dib_tag', 'crid', 'sprefix'],
 			rawRules: ['/ref=[^/?]*'],
 		},
 		google: {
-			urlPattern: '^https?://(?:[a-z0-9-]+\\.)*google\\.[a-z.]+',
+			urlPattern: GoogleDomain,
 			rules: ['ved', 'ei', 'sei', 'gws_rd', 'oq', 'sca_esv', 'sxsrf', 'uact', 'sourceid', 'iflsig', 'bih', 'biw', 'dpr', 'aqs'],
-			redirections: ['^https?://(?:[a-z0-9-]+\\.)*google\\.[a-z.]+/url\\?(?:.*?&)?(?:q|url)=([^&]+)'],
+			redirections: [GoogleDomain + '/url\\?(?:.*?&)?(?:q|url)=([^&]+)'],
 		},
 		facebook: {
-			urlPattern: '^https?://(?:[a-z0-9-]+\\.)*facebook\\.com',
+			urlPattern: serviceDomain('facebook\\.com'),
 			rules: ['mibextid', 'rdid', 'share_url', 'ref', 'refsrc', 'hc_ref'],
 			redirections: ['^https?://l[a-z]?\\.facebook\\.com/l\\.php\\?(?:.*?&)?u=([^&]+)'],
 		},

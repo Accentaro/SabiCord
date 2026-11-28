@@ -1,5 +1,9 @@
 package app.sabicord.theme;
 
+import android.app.AndroidAppHelper;
+import android.content.Context;
+import android.content.SharedPreferences;
+
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -11,15 +15,17 @@ import app.sabicord.bridge.OpWalker;
 import app.sabicord.bridge.PropTable;
 
 /**
- * Tells which Discord base (Ash, Dark, Onyx, Light) the guest is painting with. The guest only sends resolved colours,
- * so the base shows in them: some fill colours belong to exactly one base. Each batch's opaque backgrounds vote with
- * those colours, and a base with strictly the most votes wins. A batch without a clear winner leaves the base as it
- * was. Only fill tokens count: Light's surfaces (#fbfbfb...) are text colours on the dark bases.
+ * Tells which Discord base (Ash, Dark, Onyx, Light) the guest is painting with. Prefer Phoenix's native host
+ * background preference. When it is unavailable, the batch's opaque backgrounds vote using colours unique to each
+ * base. A batch without a clear winner leaves the base as it was. Only fill tokens count: Light's surface colours
+ * can appear as text on the dark bases.
  *
  * Runs as its own pass before {@link Recolour}, so a whole batch is themed for the base it was painted in.
  */
 public final class BaseDetector implements OpVisitor {
     private final int backgroundProp;
+    private final Map<Integer, Integer> hostBackgrounds = new HashMap<>();
+    private SharedPreferences hostTheme;
     /** Opaque stock colour to the only base whose tokens use it. */
     private final Map<Long, Integer> signatures = new HashMap<>();
     private final int[] votes = new int[Stock.BASES.length];
@@ -27,6 +33,10 @@ public final class BaseDetector implements OpVisitor {
     public BaseDetector(PropTable props) {
         backgroundProp = props.id("background");
         Stock stock = Stock.get();
+        for (int base = 0; base < Stock.BASES.length; base++) {
+            Long colour = stock.resolve("BACKGROUND_BASE_LOWEST", base);
+            if (colour != null) hostBackgrounds.put(colour.intValue(), base);
+        }
         Map<Long, Set<Integer>> owners = new HashMap<>();
         for (String token : stock.tokens.keySet()) {
             if (!"bg".equals(ThemeCompiler.roleOf(token))) continue;
@@ -40,6 +50,20 @@ public final class BaseDetector implements OpVisitor {
         }
         for (Map.Entry<Long, Set<Integer>> entry : owners.entrySet()) {
             if (entry.getValue().size() == 1) signatures.put(entry.getKey(), entry.getValue().iterator().next());
+        }
+    }
+
+    /** Phoenix stores the active stock base's lowest background for its native window. */
+    public int hostBase() {
+        if (hostTheme == null) {
+            Context context = AndroidAppHelper.currentApplication();
+            if (context == null) return -1;
+            hostTheme = context.getSharedPreferences("host_theme", Context.MODE_PRIVATE);
+        }
+        try {
+            return hostBackgrounds.getOrDefault(hostTheme.getInt("background", 0), -1);
+        } catch (ClassCastException ignored) {
+            return -1;
         }
     }
 

@@ -70,6 +70,8 @@ export interface StartApi<T> extends SettingsControls<T> {
 }
 
 export interface SettingsProps<T> {
+	/** Whether the settings sheet was opened through `ui.openSettings`. Older hosts omit this. */
+	fromSurface?: boolean
 	api: SettingsControls<T> & { plugin: PluginInfo }
 }
 
@@ -121,14 +123,21 @@ export type UiRelativeSelector = {
 	requirePath?: readonly number[]
 	/** Select the previous sibling after following parents and path. */
 	previousSibling?: boolean
+	/** Require the anchor to be under this semantic accessibility ID. */
+	within?: string
+	/** Require the anchor's native accessibility selection state. */
+	selected?: boolean
 	type?: string
 	/** Refine the anchor to a descendant by property value or by the structure of a native text row. */
 	descendant?: {
-		prop: 'uri' | 'accessibilityId' | 'accessibilityLabel' | 'text'
-		value: string
 		parents?: number
 		type?: string
-	} | { type: 'view'; withProps: readonly string[]; leadingTextProps: readonly string[] }
+	} & (
+		| { prop: 'uri' | 'accessibilityId' | 'accessibilityLabel' | 'text' | 'placeholder'; value: string; includes?: never }
+		| { prop: 'uri' | 'placeholder'; includes: string; value?: never }
+		| { prop: 'timeline'; value: 'present'; includes?: never }
+		| { prop: 'accessibilitySelected'; value: 'true' | 'false'; includes?: never }
+	) | { type: 'view'; withProps: readonly string[]; leadingTextProps: readonly string[] }
 }
 
 export type UiReference =
@@ -150,7 +159,11 @@ export interface UiTextRewrite {
 	/** Trim these characters from the edges after removal. Keep the original if only they remain. */
 	trim?: string
 	/** Rewrite this text node's original title within a surrounding label. A relative path starts at the target. */
-	source?: ({ path: readonly number[] } | { selector: UiSelector }) & { at: 'prefix' | 'suffix' }
+	source?: ({ path: readonly number[] } | { selector: UiSelector }) & {
+		at: 'prefix' | 'suffix'
+		/** If the preferred edge does not match, rewrite a unique occurrence elsewhere in the label. */
+		allowInterior?: boolean
+	}
 }
 
 export interface UiPatchOptions {

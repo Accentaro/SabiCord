@@ -10,7 +10,7 @@ import java.util.List;
 /** A semantic anchor and a path relative to it. */
 public final class TreeSelector {
     private static final List<String> DESCENDANT_PROPERTIES =
-            Arrays.asList("uri", "accessibilityId", "accessibilityLabel", "text", "timeline", "placeholder");
+            Arrays.asList("uri", "accessibilityId", "accessibilityLabel", "text", "timeline", "placeholder", "accessibilitySelected");
     private final String semantic;
     private final TreeSelector scope;
     private final List<TreeSelector> alternatives;
@@ -20,6 +20,8 @@ public final class TreeSelector {
     private final int[] path;
     private final int[] requirePath;
     private final boolean previousSibling;
+    private final String within;
+    private final Boolean selected;
     private final Descendant descendant;
     private final int childrenFrom;
     private final List<String> fallbackIds;
@@ -45,6 +47,7 @@ public final class TreeSelector {
             }
             if (!DESCENDANT_PROPERTIES.contains(property)
                     || (fragment && (!("uri".equals(property) || "placeholder".equals(property)) || json.has("value")))
+                    || ("accessibilitySelected".equals(property) && !"true".equals(value) && !"false".equals(value))
                     || ("timeline".equals(property) ? !"present".equals(value) : value.isEmpty())
                     || parents < 0 || parents > 8) {
                 throw new IllegalArgumentException("invalid descendant query");
@@ -94,6 +97,8 @@ public final class TreeSelector {
             path = new int[0];
             requirePath = new int[0];
             previousSibling = false;
+            within = "";
+            selected = null;
             descendant = null;
             childrenFrom = -1;
             fallbackIds = java.util.Collections.emptyList();
@@ -117,6 +122,10 @@ public final class TreeSelector {
             path = readPath(object.optJSONArray("path"));
             requirePath = readPath(object.optJSONArray("requirePath"));
             previousSibling = object.optBoolean("previousSibling");
+            within = object.optString("within");
+            Object selection = object.opt("selected");
+            if (selection != null && !(selection instanceof Boolean)) throw new IllegalArgumentException("invalid selected state");
+            selected = (Boolean) selection;
             JSONObject query = object.optJSONObject("descendant");
             descendant = query == null ? null : new Descendant(query);
             childrenFrom = object.optInt("childrenFrom", -1);
@@ -144,9 +153,12 @@ public final class TreeSelector {
     public List<NodeTree.Node> find(NodeTree tree) {
         List<NodeTree.Node> nodes = anchors(tree);
         if (parents == 0 && path.length == 0 && requirePath.length == 0 && !previousSibling
-                && type.isEmpty() && descendant == null && childrenFrom < 0) return nodes;
+                && type.isEmpty() && descendant == null && within.isEmpty() && selected == null && childrenFrom < 0) return nodes;
         List<NodeTree.Node> result = new ArrayList<>();
+        int selectionProp = selected == null ? -1 : tree.propertyId("accessibilitySelected");
         for (NodeTree.Node node : nodes) {
+            if (!within.isEmpty() && !hasAncestor(tree, node)) continue;
+            if (selected != null && !matchesSelection(node, selectionProp, selected)) continue;
             if (requirePath.length != 0 && descend(tree, node, requirePath) == null) continue;
             for (int i = 0; node != null && i < parents; i++) node = tree.get(node.parent);
             node = descend(tree, node, path);
@@ -169,6 +181,14 @@ public final class TreeSelector {
         return children;
     }
 
+    private boolean hasAncestor(NodeTree tree, NodeTree.Node node) {
+        for (int depth = 0; node != null && depth < 32; depth++) {
+            node = tree.get(node.parent);
+            if (node != null && within.equals(node.semanticId)) return true;
+        }
+        return false;
+    }
+
     public static int[] readPath(JSONArray children) {
         if (children == null) return new int[0];
         if (children.length() > 32) throw new IllegalArgumentException("child path too long");
@@ -188,11 +208,18 @@ public final class TreeSelector {
         return null;
     }
 
+    private static boolean matchesSelection(NodeTree.Node node, int property, boolean selected) {
+        NodeTree.Property value = node.props.get(property);
+        return value != null && value.tag == (selected ? 2 : 1);
+    }
+
     private void findDescendant(NodeTree tree, NodeTree.Node node, int property, int depth, List<NodeTree.Node> result) {
         if (node == null || depth > 12) return;
         boolean matches = descendant.rowProps.length != 0 ? descendant.isTextRow(tree, node)
                 : "timeline".equals(descendant.property)
                 ? "image".equals(node.type) && node.props.containsKey(property)
+                : "accessibilitySelected".equals(descendant.property)
+                ? matchesSelection(node, property, "true".equals(descendant.value))
                 : descendant.matches(node.string(property));
         if (depth >= descendant.parents && matches) {
             NodeTree.Node answer = node;
@@ -205,7 +232,8 @@ public final class TreeSelector {
     }
 
     public String unresolved(NodeTree tree) {
-        if (scope != null || !alternatives.isEmpty() || descendant != null || requirePath.length != 0 || childrenFrom >= 0) return null;
+        if (scope != null || !alternatives.isEmpty() || descendant != null || !within.isEmpty()
+                || selected != null || requirePath.length != 0 || childrenFrom >= 0) return null;
         if (anchors(tree).isEmpty()) return null;
         return semantic + (parents == 0 ? "" : " up " + parents) + (path.length == 0 ? "" : " " + Arrays.toString(path));
     }

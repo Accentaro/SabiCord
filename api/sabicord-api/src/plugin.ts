@@ -53,7 +53,7 @@ export function plugin<S extends SettingsSchema = Record<string, never>>(definit
 		...definition,
 		start: start && ((api: { plugin: typeof host.info; cleanup(fn: () => void): void }) => start({ ...api, ...controls })),
 		SettingsComponent: SettingsComponent
-			? () => SettingsComponent({ api: { plugin: host.info, ...controls } })
+			? (fromSurface?: boolean) => SettingsComponent({ api: { plugin: host.info, ...controls }, fromSurface })
 			: fields.some(([, field]) => field.type !== 'hidden') ? settingPage : undefined,
 	}
 }

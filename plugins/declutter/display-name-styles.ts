@@ -32,11 +32,11 @@ export function hideDisplayNameStyles(includeMemberProfiles: boolean) {
 		...(selector.id === dmTitle.id && 'path' in selector ? { requirePath: selector.path } : {}),
 		type: 'text',
 	}, plain))
-	// Phoenix uses white for the unstyled title on the You profile.
-	remove.push(ui.patch(youTitle, { ...plain, color: 0xffffffff }))
+	remove.push(ui.patch(youTitle, plain))
 	if (includeMemberProfiles) {
 		for (const section of [2, 3]) {
-			const title = { ...MemberProfile.selector, path: [0, 0, section, 1, 0, 0], type: 'text' } as const
+			const path = [0, 0, section, 1, 0, 0] as const
+			const title = { ...MemberProfile.selector, path, requirePath: path, type: 'text' } as const
 			remove.push(ui.patch(title, plain))
 			if (ui.copyColor) remove.push(ui.copyColor(title, {
 				from: { ...MemberProfile.selector, path: [0, 0, section, 1, 1, 0, 0, 0], type: 'text' },

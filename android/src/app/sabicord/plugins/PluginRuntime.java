@@ -165,20 +165,21 @@ public final class PluginRuntime {
 
     /** True when a loaded plugin has a settings page. */
     public boolean hasSettings(String pluginId) {
-        return "true".equals(evalPlugin(pluginId, "hasSettings"));
+        return "true".equals(evalPlugin(pluginId, "hasSettings", false));
     }
 
     /** A loaded plugin's settings page as JSON ({$, props, children}), or null. */
-    public String settings(String pluginId) {
-        return evalPlugin(pluginId, "settings");
+    public String settings(String pluginId, boolean fromSurface) {
+        return evalPlugin(pluginId, "settings", fromSurface);
     }
 
-    private String evalPlugin(String pluginId, String function) {
+    private String evalPlugin(String pluginId, String function, boolean fromSurface) {
         if (engine == null) return null;
         for (PluginRepository.Plugin plugin : running) {
             if (!plugin.id.equals(pluginId)) continue;
             try {
-                return run(() -> engine.eval("__sabicord." + function + "(" + JSONObject.quote(pluginId) + ")", function, HOOK_TIMEOUT_MS),
+                String script = "__sabicord." + function + "(" + JSONObject.quote(pluginId) + "," + fromSurface + ")";
+                return run(() -> engine.eval(script, function, HOOK_TIMEOUT_MS),
                         HOOK_TIMEOUT_MS + 500);
             } catch (Throwable error) {
                 diagnostics.error("plugin " + function, error);

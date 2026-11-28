@@ -39,15 +39,18 @@ export interface BackgroundPlacement {
 	/** Opt areas into a scoped background. */
 	areas?: Partial<Record<BackgroundArea, boolean>>
 	/** Enable or exclude named surfaces after applying the area placement. */
-	surfaces?: Partial<Record<import('./surfaces').ThemeSurfaceName, boolean>>
+	surfaces?: Partial<Record<ThemeSurfaceName, boolean>>
 }
 
-export type { ThemeSurfaceName } from './surfaces'
+export type ThemeSurfaceName = import('./surfaces').ThemeSurfaceName
+	| 'ChatBody' | 'ProfileNitroSheen' | 'DevToolsButton' | 'MessageTimestamp' | 'SearchSelectedTabLabel'
 export type ThemeSurfaceColor = string | number
 
-export type ThemeSurfaceStyles = Partial<Record<import('./surfaces').ThemeSurfaceName, {
+export type ThemeSurfaceStyles = Partial<Record<ThemeSurfaceName, {
 	background?: ThemeSurfaceColor
 	color?: ThemeSurfaceColor
+	/** Tint text drawn by a native animation. An omitted base keeps the native text colour. */
+	textTint?: ThemeSurfaceColor | Partial<Record<ThemeBase, ThemeSurfaceColor>>
 	borderColor?: ThemeSurfaceColor
 	borderWidth?: number
 	radius?: number
@@ -156,8 +159,8 @@ export interface SabicordTheme {
 	phoenix?: {
 		/** Stock colour to theme colour, for any role. */
 		colors?: Record<string, string>
-		/** Per role: `bg` fills, `fg` text and icons, `border` lines. */
-		roles?: Partial<Record<'bg' | 'fg' | 'border', Record<string, string>>>
+		/** Per role: `bg` fills, `fg` text and icons, `border` lines, `gradient` background gradient stops. */
+		roles?: Partial<Record<'bg' | 'fg' | 'border' | 'gradient', Record<string, string>>>
 	}
 }
 

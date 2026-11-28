@@ -10,7 +10,7 @@
 //   <plugin dir>   manifest.json and index.ts(x) or js/index.ts(x). rolldown comes from the plugin's repo or tools/
 //                  (`npm install` in tools/).
 //   out.zip        default: build/themes/<plugin id>.zip
-//   --phoenix      {"<group>/<theme>": {colors, roles}} rows merged into each theme's `phoenix` block
+//   --phoenix      Per-theme color rows, surfaces, artwork placement and optional fixed source palette.
 //   --tokens       Discord's raw palette from another source (Valenced-Theme-Keys/data/tokens.json); by default the
 //                  palette Sabicord itself ships (android/.../StockColors.java)
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -107,20 +107,29 @@ const outGroups = {}
 for (const [groupId, g] of Object.entries(groups)) {
 	const themes = {}
 	for (const [themeId, theme] of Object.entries(g.themes)) {
+		const { paletteBase, description, placement, surfaces, ...colors } = phoenix[`${groupId}/${themeId}`] ?? {}
 		const json = {
 			name: theme.name,
-			description: theme.description,
+			description: description ?? theme.description,
 			colors: theme.getColors({ raw: { ...tokens.raw } }),
 		}
-		if (theme.background) {
-			const { path, opacity, dimming, blur, areas, surfaces } = theme.background
-			json.background = {
-				url: path.startsWith('http') ? path : asset(path),
-				opacity: opacity ?? 1, dimming: dimming ?? 0.7, blur: blur ?? 0, areas, surfaces,
+		if (paletteBase) {
+			const palette = json.colors.semantic?.[paletteBase]
+			if (!palette) throw new Error(`missing ${paletteBase} palette for ${groupId}/${themeId}`)
+			json.colors = {
+				...json.colors,
+				semantic: Object.fromEntries(['dark', 'darker', 'midnight', 'light'].map(base => [base, palette])),
 			}
 		}
-		const extra = phoenix[`${groupId}/${themeId}`]
-		const { surfaces, ...colors } = extra ?? {}
+		if (theme.background) {
+			const { path, opacity, dimming, blur } = theme.background
+			json.background = {
+				url: path.startsWith('http') ? path : asset(path),
+				opacity: opacity ?? 1, dimming: dimming ?? 0.7, blur: blur ?? 0,
+				areas: placement?.areas ?? theme.background.areas,
+				surfaces: placement?.surfaces ?? theme.background.surfaces,
+			}
+		}
 		if (Object.keys(colors).length) json.phoenix = colors
 		if (theme.surfaces || surfaces) {
 			json.surfaces = Object.fromEntries(Object.entries({ ...theme.surfaces, ...surfaces }).map(([name, style]) => [

@@ -13,8 +13,8 @@ export function hideProfileEffects(scope: NonNullable<typeof ui.scope>) {
 	const effect = { prop: 'timeline', value: 'present', type: 'image' } as const
 	const youEffect = { id: 'you-root', descendant: effect }
 	const barEffect = { ...youBar, descendant: effect }
-	const removeYou = ui.hide(youEffect as unknown as UiSelector)
-	const removeBar = ui.hide(barEffect as unknown as UiSelector)
+	const removeYou = ui.hide(youEffect)
+	const removeBar = ui.hide(barEffect)
 	return () => { removeBar(); removeYou(); removeMember() }
 }
 

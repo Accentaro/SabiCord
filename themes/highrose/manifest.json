@@ -1,0 +1,20 @@
+{
+	"name": "HighRose",
+	"description": "pathetic and dark, but still pink",
+	"authors": [
+		{
+			"name": "Dimu",
+			"id": "1275796154717573122"
+		}
+	],
+	"format": 1,
+	"id": "pdimu.highrose",
+	"groups": {
+		"highrose": {
+			"name": "HighRose",
+			"themes": {
+				"highrose": "highrose.json"
+			}
+		}
+	}
+}

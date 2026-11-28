@@ -150,6 +150,7 @@ export const TableRow = element<TableRowProps>('TableRow', true, props => native
 export const Button = TableRow
 export const IconButton = element<TableRowProps>('TableRow', true, props => nativeRow(props, 'you_bar_notifications_button', false))
 export const TableTextRow = element<RowProps & {
+	children?: never
 	value: string
 	maxLength: number
 	onValueChange(value: string): void

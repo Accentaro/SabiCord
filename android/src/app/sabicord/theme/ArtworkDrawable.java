@@ -21,6 +21,9 @@ import android.view.ViewParent;
  * out carries its slice of the artwork with it, and the recorded drawing stays valid without redrawing every frame.
  */
 final class ArtworkDrawable extends Drawable {
+    final CompiledTheme theme;
+    final int overlay;
+    final Drawable original;
     private final Bitmap art;
     private final View host;
     private final Paint artPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
@@ -29,12 +32,15 @@ final class ArtworkDrawable extends Drawable {
     private final Matrix matrix = new Matrix();
     private final BitmapShader shader;
 
-    ArtworkDrawable(Bitmap art, View host, double opacity, int floor, int overlay) {
-        this.art = art;
+    ArtworkDrawable(CompiledTheme theme, View host, Drawable original, int floor, int overlay) {
+        this.theme = theme;
+        this.art = theme.art;
         this.host = host;
+        this.original = original;
+        this.overlay = overlay;
         shader = new BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
         artPaint.setShader(shader);
-        artPaint.setAlpha((int) Math.round(Math.max(0, Math.min(1, opacity)) * 255));
+        artPaint.setAlpha((int) Math.round(Math.max(0, Math.min(1, theme.artOpacity)) * 255));
         floorPaint.setColor(floor);
         overlayPaint.setColor(overlay);
     }

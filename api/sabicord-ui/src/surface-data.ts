@@ -244,5 +244,88 @@ export const surfaceData = {
 			"type": "scroll"
 		},
 		"slots": {}
+	},
+	"ExpressionPickerTrack": {
+		"match": {
+			"selector": {
+				"id": "xp-tabs-control:segment:1",
+				"within": "xp-sheet",
+				"parents": 3
+			},
+			"type": "stack"
+		},
+		"slots": {}
+	},
+	"ExpressionPickerIndicator": {
+		"match": {
+			"selector": {
+				"id": "xp-tabs-control:segment:1",
+				"within": "xp-sheet",
+				"parents": 2,
+				"path": [
+					0,
+					1
+				]
+			},
+			"type": "view"
+		},
+		"slots": {}
+	},
+	"ExpressionPickerTabLabel": {
+		"match": {
+			"selector": {
+				"id": "xp-tabs-control",
+				"family": true,
+				"within": "xp-sheet",
+				"path": [
+					0,
+					0
+				]
+			},
+			"type": "text"
+		},
+		"slots": {}
+	},
+	"ExpressionPickerSelectedTabLabel": {
+		"match": {
+			"selector": {
+				"id": "xp-tabs-control",
+				"family": true,
+				"within": "xp-sheet",
+				"path": [
+					0,
+					0
+				],
+				"selected": true
+			},
+			"type": "text"
+		},
+		"slots": {}
+	},
+	"ExpressionPickerSelectedTab": {
+		"match": {
+			"selector": {
+				"id": "xp-tabs-control",
+				"family": true,
+				"within": "xp-sheet",
+				"selected": true
+			},
+			"type": "view"
+		},
+		"slots": {}
+	},
+	"GuildBarServerIndicator": {
+		"match": {
+			"selector": {
+				"id": "navigation.server",
+				"family": true,
+				"path": [
+					0,
+					0
+				]
+			},
+			"type": "view"
+		},
+		"slots": {}
 	}
 } as const

@@ -2,6 +2,7 @@ package app.sabicord.theme;
 
 import android.graphics.Bitmap;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -16,6 +17,8 @@ import java.util.Map;
 import java.util.Set;
 
 import app.sabicord.Diagnostics;
+import app.sabicord.bridge.HostViews;
+import app.sabicord.bridge.NodeTree;
 import app.sabicord.bridge.TreeSelector;
 import app.sabicord.plugins.Decorate;
 import app.sabicord.plugins.Rules;
@@ -30,37 +33,45 @@ public final class ThemeSurfaceRules {
     static final class Style {
         final JSONObject props, decoration;
         final String image;
+        final Integer textTint;
 
-        Style(JSONObject props, JSONObject decoration, String image) {
+        Style(JSONObject props, JSONObject decoration, String image, Integer textTint) {
             this.props = props;
             this.decoration = decoration;
             this.image = image;
+            this.textTint = textTint;
         }
     }
 
     private final Rules rules;
     private final Decorate decorate;
     private final Diagnostics diagnostics;
+    private final ThemeTextTints textTints;
     private final List<Runnable> cleanup = new ArrayList<>();
     private CompiledTheme active = CompiledTheme.NONE;
 
-    public ThemeSurfaceRules(Rules rules, Decorate decorate, Diagnostics diagnostics) {
+    public ThemeSurfaceRules(NodeTree tree, Rules rules, Decorate decorate, Diagnostics diagnostics) {
+        textTints = new ThemeTextTints(tree);
         this.rules = rules;
         this.decorate = decorate;
         this.diagnostics = diagnostics;
     }
+
+    public void apply(HostViews views) { textTints.apply(views); }
 
     public void select(CompiledTheme next, ThemeDefinition definition, File directory, Bitmap artwork) {
         if (active == next) return;
         active = next;
         for (Runnable remove : cleanup) remove.run();
         cleanup.clear();
+        Map<TreeSelector, Integer> tints = new LinkedHashMap<>();
         if (definition != null) {
             ThemeDefinition.Background background = definition.background;
             if (background != null && background.scoped() && artwork != null) addArtwork(background, artwork);
             for (Map.Entry<String, Style> entry : next.surfaceRules.entrySet()) {
                 TreeSelector target = TARGETS.get(entry.getKey());
                 Style style = entry.getValue();
+                if (style.textTint != null) tints.put(target, style.textTint);
                 if (style.props.length() > 0) {
                     int id = rules.register(OWNER, target, "patch", style.props, null);
                     cleanup.add(() -> rules.remove(OWNER, id));
@@ -79,6 +90,7 @@ public final class ThemeSurfaceRules {
                 }
             }
         }
+        textTints.select(tints);
         rules.refresh();
     }
 
@@ -105,7 +117,7 @@ public final class ThemeSurfaceRules {
         }
     }
 
-    static Map<String, Style> compile(JSONObject declarations, Map<String, Long> tokens) {
+    static Map<String, Style> compile(JSONObject declarations, Map<String, Long> tokens, String base) {
         if (declarations == null) return Collections.emptyMap();
         Map<String, Style> styles = new LinkedHashMap<>();
         for (Iterator<String> it = declarations.keys(); it.hasNext(); ) {
@@ -133,7 +145,10 @@ public final class ThemeSurfaceRules {
                     if (patch.has("radius")) options.put("radius", patch.opt("radius"));
                     if (color != null) options.put("color", color.intValue());
                 }
-                styles.put(name, new Style(patch, options, image));
+                Object tint = config.opt("textTint");
+                if (tint instanceof JSONObject) tint = ((JSONObject) tint).opt(base);
+                Long textTint = color(tint, tokens);
+                styles.put(name, new Style(patch, options, image, textTint == null ? null : textTint.intValue()));
             } catch (JSONException ignored) {
                 // An invalid surface style leaves the compiled palette available.
             }
@@ -163,6 +178,17 @@ public final class ThemeSurfaceRules {
                 targets.put(name, new TreeSelector(typed.put("type", anchor.getString("type"))));
             }
             targets.put("ChatBody", new TreeSelector("chat-body"));
+            targets.put("DevToolsButton", new TreeSelector(new JSONObject()
+                    .put("id", "dev-widget").put("path", new JSONArray().put(0))));
+            targets.put("MessageTimestamp", new TreeSelector(new JSONObject()
+                    .put("id", "message.timestamp").put("family", true)));
+            JSONObject selectedSearchTab = new JSONObject().put("id", "search-pages").put("previousSibling", true)
+                    .put("descendant", new JSONObject().put("prop", "accessibilitySelected").put("value", "true").put("type", "view"));
+            targets.put("SearchSelectedTabLabel", new TreeSelector(new JSONObject().put("scope", selectedSearchTab)
+                    .put("path", new JSONArray().put(0).put(0)).put("type", "text")));
+            targets.put("ProfileNitroSheen", new TreeSelector(new JSONObject()
+                    .put("id", "profile-upsell-premium").put("path", new JSONArray().put(0).put(1))
+                    .put("type", "stack")));
             return targets;
         } catch (JSONException error) {
             throw new IllegalStateException("compiled surface catalog unavailable", error);

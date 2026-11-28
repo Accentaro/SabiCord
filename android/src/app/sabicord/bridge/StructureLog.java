@@ -48,6 +48,7 @@ public final class StructureLog implements OpVisitor {
         else if (tag == 9) names.add(props.name(prop) + "=" + rect(bytes, at));
         else if (tag == 4 && props.name(prop).equals("background")) names.add("background=" + Long.toHexString(OpWalker.readI64(bytes, at)));
         else if (tag == 6 && LAYOUT_WORDS.contains(props.name(prop))) names.add(props.name(prop) + "=" + OpWalker.readString(bytes, at));
+        else if (tag == 6 && props.name(prop).equals("uri")) names.add("uri=" + OpWalker.readString(bytes, at).replaceAll("^([a-z]+://[^/]*).*", "$1"));
         else names.add(props.name(prop));
         if (prop == accessibilityId && tag == 6) semanticId = OpWalker.readString(batch.bytes(), at);
     }

@@ -9,10 +9,17 @@ import { hideServerTags } from './server-tags'
 import SettingsComponent, { schema, youPageSettings } from './settings'
 
 const targets = {
-	youTabQuestsButton: Profile.slots.quests,
-	youTabShopButton: Profile.slots.shop,
-	youTabNitroButton: Profile.slots.nitro,
-	youTabOrbsBalance: Profile.slots.orbsBalance,
+	youTabQuestsButton: () => Profile.slots.quests.hide(),
+	youTabShopButton: () => Profile.slots.shop.hide(),
+	youTabNitroButton: () => {
+		const showButton = Profile.slots.nitro.hide()
+		const showUpsell = ui.hide({
+			id: 'you-tab-pages',
+			descendant: { prop: 'accessibilityId', value: 'profile-upsell-premium', parents: 5, type: 'view' },
+		})
+		return () => { showUpsell(); showButton() }
+	},
+	youTabOrbsBalance: () => Profile.slots.orbsBalance.hide(),
 }
 const dmActivityCarousel = {
 	id: 'dm-search', parents: 5, path: [1, 0, 0, 0, 0, 0, 0], type: 'hscroll',
@@ -47,7 +54,7 @@ export default plugin({
 		}
 		const refresh = () => {
 			for (const key of youPageSettings) {
-				update(key, () => targets[key].hide())
+				update(key, targets[key])
 			}
 			update('questDock', () => ui.hide(questDock))
 			if (dmActivityRow) update('dmActivityCards', () => ui.hide(dmActivityRow))

@@ -2,15 +2,15 @@
 	"name": "Surface Example",
 	"colors": {
 		"semantic": {
-			"light": { "BACKGROUND_TERTIARY": "#a83212" },
-			"dark": { "BACKGROUND_TERTIARY": "#bd145c" },
-			"darker": { "BACKGROUND_TERTIARY": "#165a9e" },
-			"midnight": { "BACKGROUND_TERTIARY": "#39751c" }
+			"light": { "BACKGROUND_TERTIARY": "#a83212", "COMPOSER_TINT": "#dffbfb" },
+			"dark": { "BACKGROUND_TERTIARY": "#bd145c", "COMPOSER_TINT": "#04191b" },
+			"darker": { "BACKGROUND_TERTIARY": "#165a9e", "COMPOSER_TINT": "#04191b" },
+			"midnight": { "BACKGROUND_TERTIARY": "#39751c", "COMPOSER_TINT": "#04191b" }
 		},
 		"raw": {}
 	},
 	"surfaces": {
 		"GuildBar": { "background": "BACKGROUND_TERTIARY" },
-		"ChatInput": { "radius": 24, "decorate": { "color": "#008e9b", "dim": 0.15 } }
+		"ChatInput": { "radius": 24, "decorate": { "color": "COMPOSER_TINT", "dim": 0.15 } }
 	}
 }
