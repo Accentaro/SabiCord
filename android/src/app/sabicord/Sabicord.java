@@ -14,6 +14,7 @@ import app.sabicord.bridge.OpWalker;
 import app.sabicord.bridge.PropTable;
 import app.sabicord.bridge.StaffFlag;
 import app.sabicord.bridge.StructureLog;
+import app.sabicord.bridge.YouBarOutline;
 import app.sabicord.plugins.DevBridge;
 import app.sabicord.plugins.Decorate;
 import app.sabicord.plugins.Events;
@@ -60,6 +61,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
     private HostViews views;
     private app.sabicord.plugins.ChatBridge chat;
     private NodeTree tree;
+    private YouBarOutline youBarOutline;
     private Rules rules;
     private Decorate decorate;
 
@@ -90,6 +92,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
         recolour = new Recolour(props, diagnostics);
         baseDetector = new BaseDetector(props);
         tree = new NodeTree(props);
+        youBarOutline = new YouBarOutline(tree);
         switchStyles = new SwitchStyles(tree, props, recolour);
         Events events = new Events(tree, props, diagnostics);
         rules = new Rules(tree, props, events, diagnostics);
@@ -329,6 +332,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
                 if (chat != null) chat.setViews(views);
             }
             surfaces.apply(views);
+            youBarOutline.apply(views);
             decorate.apply(views);
             rules.apply(views, themes.active());
             themeSurfaces.apply(views);
