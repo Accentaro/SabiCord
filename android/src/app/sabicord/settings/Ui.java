@@ -25,8 +25,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import app.sabicord.bridge.DrawableAliases;
 import app.sabicord.motion.Motion;
-
 import app.sabicord.theme.CompiledTheme;
 
 /**
@@ -109,17 +109,11 @@ final class Ui {
         int id = activity.getResources().getIdentifier(name, "drawable", activity.getPackageName());
         if (id != 0) return id;
         if (aliases == null) {
-            java.util.Map<String, String> loaded = new java.util.HashMap<>();
-            try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(
-                    activity.getAssets().open("phoenix_fat_client_aliases.txt"), java.nio.charset.StandardCharsets.UTF_8))) {
-                for (String line; (line = reader.readLine()) != null; ) {
-                    String[] fields = line.trim().split(" ");
-                    if (fields.length == 3 && fields[0].equals("drawable")) loaded.put(fields[1], fields[2]);
-                }
+            try {
+                aliases = DrawableAliases.read(activity.getAssets());
             } catch (java.io.IOException unavailable) {
-                // Without the file only directly named drawables resolve.
+                aliases = java.util.Collections.emptyMap();
             }
-            aliases = loaded;
         }
         String real = aliases.get(name);
         return real == null ? 0 : activity.getResources().getIdentifier(real, "drawable", activity.getPackageName());

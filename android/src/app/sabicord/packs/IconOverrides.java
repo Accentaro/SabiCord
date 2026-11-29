@@ -6,10 +6,8 @@ import android.graphics.BitmapFactory;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -19,6 +17,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import app.sabicord.Diagnostics;
+import app.sabicord.bridge.DrawableAliases;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedHelpers;
 
@@ -34,13 +33,11 @@ import de.robv.android.xposed.XposedHelpers;
  * so it scales like the stock icon, and stays a plain bitmap drawable, so Discord's tint still colours it.
  */
 public final class IconOverrides {
-    private static final String ALIASES = "phoenix_fat_client_aliases.txt";
     /** Folders Discord's icons live in, most specific first. */
     private static final String[] SUFFIX_MARKERS = {"_images_", "_icons_"};
     private static final String[] ICON_FOLDERS = {"design_components_icon_native_redesign_generated_images_", "images_native_icons_"};
 
     private final Map<String, File> icons;
-    private final String packageName;
     private final Diagnostics diagnostics;
     /** The pack's image by the real drawable name, built once from names alone (no resource lookups). */
     private volatile Map<String, File> byName;
@@ -51,9 +48,8 @@ public final class IconOverrides {
     /** Resources without the alias table (the system's, other packages'), so they are not read again. */
     private final Map<Resources, Boolean> foreign = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
-    public IconOverrides(Map<String, File> icons, String packageName, Diagnostics diagnostics) {
+    public IconOverrides(Map<String, File> icons, Diagnostics diagnostics) {
         this.icons = icons;
-        this.packageName = packageName;
         this.diagnostics = diagnostics;
     }
 
@@ -109,18 +105,15 @@ public final class IconOverrides {
             // Drawables by what follows an "_images_" or "_icons_" in their name: a pack name matches when it is that
             // whole remainder, so it is one lookup, not a scan of every drawable per icon.
             Map<String, List<String>> bySuffix = new HashMap<>();
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(resources.getAssets().open(ALIASES),
-                    StandardCharsets.UTF_8))) {
-                for (String line; (line = reader.readLine()) != null; ) {
-                    String[] fields = line.trim().split(" ");
-                    if (fields.length != 3 || !fields[0].equals("drawable")) continue;
+            try {
+                for (String drawable : DrawableAliases.read(resources.getAssets()).values()) {
                     for (String marker : SUFFIX_MARKERS) {
-                        for (int at = fields[2].indexOf(marker); at >= 0; at = fields[2].indexOf(marker, at + 1)) {
-                            bySuffix.computeIfAbsent(fields[2].substring(at + marker.length()), k -> new ArrayList<>()).add(fields[2]);
+                        for (int at = drawable.indexOf(marker); at >= 0; at = drawable.indexOf(marker, at + 1)) {
+                            bySuffix.computeIfAbsent(drawable.substring(at + marker.length()), k -> new ArrayList<>()).add(drawable);
                         }
                     }
                 }
-            } catch (Exception notTheAppsResources) {
+            } catch (IOException notTheAppsResources) {
                 foreign.put(resources, true);
                 return java.util.Collections.emptyMap();
             }

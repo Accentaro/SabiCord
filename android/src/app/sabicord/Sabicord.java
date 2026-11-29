@@ -120,7 +120,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
         java.util.Map<String, File> icons = themes.iconPack();
         if (icons != null && !icons.isEmpty() && !Perf.skip("icons")) {
             try {
-                new IconOverrides(icons, param.packageName, diagnostics).install();
+                new IconOverrides(icons, diagnostics).install();
             } catch (Throwable error) {
                 diagnostics.error("icon pack hook", error);
             }
