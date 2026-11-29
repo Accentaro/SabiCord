@@ -1,16 +1,15 @@
 #!/bin/bash
-# Builds the Sabicord module (android/) and embeds it into a Phoenix APK with LSPatch. Does not install.
-# usage: tools/build.sh <emulator|device> [phoenix.apk]
+# Builds the Sabicord module (android/). The emulator and device targets also patch a local Phoenix APK.
+# usage: tools/build.sh module | tools/build.sh <emulator|device> [phoenix.apk]
 #   emulator: adds --extract-libs (the APK is arm64-only; the x86_64 emulator needs the libs extracted)
 #   device:   leaves the libs in the APK, like the stock build
 set -euo pipefail
 
-target="${1:?usage: build.sh <emulator|device> [phoenix.apk]}"
+target="${1:?usage: build.sh module | build.sh <emulator|device> [phoenix.apk]}"
 here="$(cd "$(dirname "$0")" && pwd)"
 module="$here/../android"
 out="$here/../build/android"
 key="$here/../.local/signing/sabicord-dev.p12"
-apk="${2:-$HOME/Downloads/discord-357200-phoenix-unlock-side.apk}"
 
 sdk="$HOME/AppData/Local/Android/Sdk"
 build_tools="$sdk/build-tools/36.1.0"
@@ -21,15 +20,19 @@ lspatch_jar="$here/../../Valence/ValenceBundle/android/patches/build/reseam/stag
 export JAVA_HOME="C:/Program Files/Java/jdk-25"
 
 case "$target" in
+	module) out="$here/../build/module" ;;
 	emulator) extract=(--extract-libs) ;;
 	device) extract=() ;;
 	*) echo "unknown target: $target" >&2; exit 2 ;;
 esac
 [ -f "$key" ] || { echo "missing signing key: $key" >&2; exit 1; }
 password="$(cat "$(dirname "$key")/password")"  # machine-only, next to the key
-[ -f "$apk" ] || { echo "missing Phoenix APK: $apk" >&2; exit 1; }
+if [ "$target" != module ]; then
+	apk="${2:-$HOME/Downloads/discord-357200-phoenix-unlock-side.apk}"
+	[ -f "$apk" ] || { echo "missing Phoenix APK: $apk" >&2; exit 1; }
+fi
 
-rm -rf "$out" && mkdir -p "$out/classes" "$out/dex" "$out/$target"
+rm -rf "$out" && mkdir -p "$out/classes" "$out/dex"
 
 # Keep a built-in QuickJS bundle for offline startup and recovery.
 gen="$out/gen/app/sabicord/plugins"
@@ -70,7 +73,12 @@ fi
 "$build_tools/zipalign.exe" -f -P 16 4 "$(cygpath -w "$out/unsigned.apk")" "$(cygpath -w "$out/aligned.apk")"
 cmd //c "$(cygpath -w "$build_tools/apksigner.bat")" sign --ks "$(cygpath -w "$key")" --ks-pass "pass:$password" \
 	--out "$(cygpath -w "$out/module.apk")" "$(cygpath -w "$out/aligned.apk")"
+if [ "$target" = module ]; then
+	echo "built: $out/module.apk"
+	exit 0
+fi
 
+mkdir -p "$out/$target"
 "$jdk/java" -cp "$(cygpath -w "$lspatch_jar")" org.lsposed.patch.LSPatch -m "$(cygpath -w "$out/module.apk")" \
 	"${extract[@]}" -f -o "$(cygpath -w "$out/$target")" -k "$(cygpath -w "$key")" "$password" poc "$password" "$(cygpath -w "$apk")"
 

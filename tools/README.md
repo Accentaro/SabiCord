@@ -2,6 +2,7 @@
 
 | Script | What |
 |---|---|
+| `build.sh module` | Builds just the signed Sabicord loader APK into `build/module/` for Manager. |
 | `build.sh emulator\|device [apk]` | Compiles `android/`, embeds it into the Phoenix APK with LSPatch, signs with the dev key. Output in `build/android/`. |
 | `theme-pack.mjs <plugin> [out.zip] [--phoenix f] [--tokens f]` | Turns a Sabicord or Valenced theme, icon or font plugin into a package. |
 | `build-native.sh` | Builds `libsabicord_js.so` (QuickJS-ng and the JNI bridge in `android/native/`) for arm64 with the NDK. `build.sh` runs it when the library is missing. |
