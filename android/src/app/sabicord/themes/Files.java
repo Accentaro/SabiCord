@@ -41,8 +41,8 @@ public final class Files {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buffer = new byte[1 << 16];
         for (int n; (n = in.read(buffer)) > 0; ) {
+            if (n > MAX_BYTES - out.size()) throw new IOException("file is larger than " + (MAX_BYTES >> 20) + " MB");
             out.write(buffer, 0, n);
-            if (out.size() > MAX_BYTES) throw new IOException("file is larger than " + (MAX_BYTES >> 20) + " MB");
         }
         return out.toByteArray();
     }
