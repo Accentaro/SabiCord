@@ -160,6 +160,8 @@ export const TextInput = element<TextInputProps>('TextInput')
 export const SearchInput = element<TextInputProps>('SearchInput')
 export const Checkbox = element<ChoiceControlProps>('Checkbox')
 export const Radio = element<ChoiceControlProps>('Radio')
+export const PopupMenu = element<{ label: string; children?: Node }>('PopupMenu')
+export const MenuItem = element<{ label: string; disabled?: boolean; onPress(): void; children?: never }>('MenuItem')
 export const Text = element<TextProps>('Text', false, (props, children) => ({
 	type: 'text',
 	props: { text: children.map(String).join(''), fontSize: props.variant?.startsWith('text-md') ? 16 : 13 },
@@ -216,4 +218,4 @@ export const Avatar = element<ImageProps>('Avatar', false, ({ uri, width, height
 }))
 
 /** The same components under Valenced's `Design` name, so settings pages port with their imports changed. */
-export const Design = { Text, TextInput, SearchInput, Checkbox, Radio, TableRowGroup, TableRow, TableSwitchRow, TableRadioGroup, TableRadioRow, TableSliderRow }
+export const Design = { Text, TextInput, SearchInput, Checkbox, Radio, PopupMenu, MenuItem, TableRowGroup, TableRow, TableSwitchRow, TableRadioGroup, TableRadioRow, TableSliderRow }

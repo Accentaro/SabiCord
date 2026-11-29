@@ -1,5 +1,8 @@
 package app.sabicord.plugins;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -49,6 +52,28 @@ public final class DeepLink {
     static void toast(String text) throws ReflectiveOperationException {
         Context app = context();
         if (app != null) MAIN.post(() -> Toast.makeText(app, text, Toast.LENGTH_SHORT).show());
+    }
+
+    static boolean notifyPlugin(String owner, String title, String text) throws ReflectiveOperationException {
+        Context app = context();
+        NotificationManager manager = app == null ? null : app.getSystemService(NotificationManager.class);
+        if (manager == null || !manager.areNotificationsEnabled()) return false;
+        String channelId = "sabicord.plugins";
+        manager.createNotificationChannel(new NotificationChannel(channelId, "Sabicord plugins", NotificationManager.IMPORTANCE_DEFAULT));
+        if (manager.getNotificationChannel(channelId).getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
+        Notification notification = new Notification.Builder(app, channelId)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle(title)
+                .setContentText(text)
+                .build();
+        manager.notify("sabicord.plugin:" + owner, 0, notification);
+        return true;
+    }
+
+    static void cancelPluginNotification(String owner) throws ReflectiveOperationException {
+        Context app = context();
+        NotificationManager manager = app == null ? null : app.getSystemService(NotificationManager.class);
+        if (manager != null) manager.cancel("sabicord.plugin:" + owner, 0);
     }
 
     static String clipboard() throws ReflectiveOperationException {

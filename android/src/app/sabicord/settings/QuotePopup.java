@@ -207,7 +207,20 @@ public final class QuotePopup {
         }
     }
 
-    public void close() { main.post(() -> { if (dialog != null) dialog.dismiss(); messageId = null; }); }
+    public String selectedMessageId() {
+        synchronized (tree) {
+            return tree.find("message.actions.root").isEmpty() ? null : messageId;
+        }
+    }
+
+    public void clearSelection() {
+        synchronized (tree) {
+            messageId = null;
+            pressedContent = pressedRow = null;
+        }
+    }
+
+    public void close() { main.post(() -> { if (dialog != null) dialog.dismiss(); }); }
 
     public void open(PluginRepository.Plugin plugin, JSONObject settings, int callback) {
         main.post(() -> {

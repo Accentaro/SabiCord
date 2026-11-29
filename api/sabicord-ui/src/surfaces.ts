@@ -1,5 +1,5 @@
-import { ui } from '@sabicord/api'
-import type { DecorationOptions, Element, UiElement, UiProps, UiSelector } from '@sabicord/api'
+import { getAssetByName, ui } from '@sabicord/api'
+import type { DecorationOptions, Element, MessageAction, UiElement, UiProps, UiSelector } from '@sabicord/api'
 import { surfaceData } from './surface-data'
 
 interface Anchor {
@@ -51,6 +51,11 @@ export const ChannelList = surface(surfaceData.ChannelList.match, surfaceData.Ch
 export const ChannelDetails = surface(surfaceData.ChannelDetails.match, surfaceData.ChannelDetails.slots)
 export const Settings = surface(surfaceData.Settings.match, surfaceData.Settings.slots)
 export const MemberProfile = surface(surfaceData.MemberProfile.match, surfaceData.MemberProfile.slots)
+export const MessageActions = {
+	add(action: MessageAction) {
+		return ui.addMessageAction({ ...action, icon: action.icon && getAssetByName(action.icon) })
+	},
+}
 
 const ownProfile = surface(surfaceData.Profile.match, surfaceData.Profile.slots)
 export const Profile = {

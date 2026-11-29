@@ -60,7 +60,8 @@ public final class PluginRuntime {
     private Events events;
     private app.sabicord.settings.QuotePopup quotePopup;
     private volatile boolean quoteEnabled;
-    public boolean quoteEnabled() { return quoteEnabled; }
+    private final Map<Integer, String> messageActionOwners = new ConcurrentHashMap<>();
+    public boolean tracksMessageSelection() { return quoteEnabled || !messageActionOwners.isEmpty(); }
     public void setQuotePopup(app.sabicord.settings.QuotePopup popup) { quotePopup = popup; }
 
     private GifProviders gifProviders;
@@ -291,6 +292,8 @@ public final class PluginRuntime {
             engine.eval("__sabicord.stop(" + JSONObject.quote(id) + ")", id, START_TIMEOUT_MS);
         } finally {
             classicTyping.values().removeIf(id::equals);
+            messageActionOwners.values().removeIf(id::equals);
+            if (quotePopup != null && !tracksMessageSelection()) quotePopup.clearSelection();
             if (gifProviders != null) gifProviders.disable(id);
             running.removeIf(plugin -> plugin.id.equals(id));
             packages.removeIf(pack -> pack.id.equals(id));
@@ -465,6 +468,12 @@ public final class PluginRuntime {
             case "toast":
                 DeepLink.toast(args.getString("text"));
                 return null;
+            case "notification.show":
+                return Boolean.toString(plugin != null && DeepLink.notifyPlugin(plugin.id,
+                        args.getString("title"), args.getString("text")));
+            case "notification.cancel":
+                if (plugin != null) DeepLink.cancelPluginNotification(plugin.id);
+                return null;
             case "clipboard.readText": {
                 String text = DeepLink.clipboard();
                 return text == null ? "null" : JSONObject.quote(text);
@@ -503,11 +512,19 @@ public final class PluginRuntime {
             case "ui.rule": {
                 int id = rules.register(plugin.id, new TreeSelector(args.opt("selector")), args.getString("action"),
                         args.optJSONObject("data"), args.optJSONObject("options"));
+                if (args.optBoolean("messageAction")) messageActionOwners.put(id, plugin.id);
                 rules.refresh();
                 return Integer.toString(id);
             }
+            case "messageAction.selected": {
+                if (plugin == null || !messageActionOwners.containsValue(plugin.id)) return "null";
+                String id = quotePopup == null ? null : quotePopup.selectedMessageId();
+                return id == null ? "null" : JSONObject.quote(id);
+            }
             case "ui.removeRule":
                 rules.remove(plugin.id, args.getInt("id"));
+                if (messageActionOwners.remove(args.getInt("id"), plugin.id)
+                        && quotePopup != null && !tracksMessageSelection()) quotePopup.clearSelection();
                 rules.refresh();
                 return null;
             case "ui.on":

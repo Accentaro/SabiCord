@@ -164,6 +164,17 @@
 				register: (name, handler) => registration('commands.register', bind => ({ name, callback: bind(handler) }), 'commands.remove'),
 			},
 			toast: text => call('toast', { text: String(text) }),
+			notifications: {
+				show(title, text) {
+					if (call('notification.show', { plugin: id, title, text }) !== true) return false;
+					if (!entry.notificationCleanup) {
+						entry.notificationCleanup = true;
+						entry.cleanups.push(() => call('notification.cancel', { plugin: id }));
+					}
+					return true;
+				},
+				cancel: () => call('notification.cancel', { plugin: id }),
+			},
 			clipboard: {
 				readText: () => call('clipboard.readText'),
 				writeText: text => call('clipboard.writeText', { text: String(text) }),
@@ -174,6 +185,18 @@
 				openSettings: () => call('navigation.open', { target: 'settings' }) === true,
 			},
 			ui: {
+				addMessageAction: ({ label, icon, onPress }) => registration('ui.rule', bind => {
+					const template = { id: 'message.actions.reply', fallbackIds: ['message.actions.forward', 'message.actions.copy_text'] };
+					return {
+						selector: { ...template, parents: 1, type: 'view' },
+						action: 'add',
+						messageAction: true,
+						data: serializeElement({
+							template, label, replaceText: label, icon,
+							onPress: () => onPress({ messageId: call('messageAction.selected', { plugin: id }) }),
+						}, bind),
+					};
+				}, 'ui.removeRule'),
 				showSheet: options => showModal('sheet', options),
 				confirm: options => showModal('confirm', options),
                 quoteEnable: () => call('quote.enable', { plugin: id }),

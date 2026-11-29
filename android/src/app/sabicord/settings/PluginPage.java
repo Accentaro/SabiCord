@@ -191,6 +191,7 @@ final class PluginPage {
             case "SearchInput": return textInput(props, EditorInfo.IME_ACTION_SEARCH);
             case "Checkbox": return choiceControl(props, new CheckBox(ui.activity));
             case "Radio": return choiceControl(props, new RadioButton(ui.activity));
+            case "PopupMenu": return popupMenu(node, props);
             case "TableSwitchRow": return switchRow(props);
             case "TableRadioRow": return radio == null ? null : radioRow(props, radio);
             case "TableSliderRow": return sliderRow(props);
@@ -318,6 +319,29 @@ final class PluginPage {
         button.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
         button.setContentDescription(label);
         return button;
+    }
+
+    private View popupMenu(JSONObject node, JSONObject props) {
+        View trigger = frame(props, ui.strong);
+        ui.pressable(trigger, () -> {
+            android.widget.PopupMenu popup = new android.widget.PopupMenu(ui.activity, trigger);
+            JSONArray items = node.optJSONArray("children");
+            for (int i = 0; items != null && i < items.length(); i++) {
+                JSONObject item = items.optJSONObject(i);
+                if (item == null || !"MenuItem".equals(item.optString("$"))) continue;
+                JSONObject value = item.optJSONObject("props");
+                JSONObject action = value.optJSONObject("onPress");
+                if (action == null) continue;
+                popup.getMenu().add(value.optString("label"))
+                        .setEnabled(!value.optBoolean("disabled"))
+                        .setOnMenuItemClickListener(ignored -> {
+                            handler.call(action.optInt("$cb"), null);
+                            return true;
+                        });
+            }
+            popup.show();
+        });
+        return trigger;
     }
 
     private View tableRow(JSONObject props) {

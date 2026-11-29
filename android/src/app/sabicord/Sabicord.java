@@ -241,7 +241,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
                 if (expressionOverlay != null && event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN)
                     expressionOverlay.readInsets(activity.getWindow().getDecorView());
                 surfaceMotion.touch(event, views);
-                if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && runtime.quoteEnabled())
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && runtime.tracksMessageSelection())
                     quotePopup.touch(activity, event);
                 ExpressionMotion.Action action = expressionMotion.touch(activity, event);
                 if (action == ExpressionMotion.Action.CANCEL_CHILD) {

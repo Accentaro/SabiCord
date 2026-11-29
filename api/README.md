@@ -114,6 +114,32 @@ The listener receives a map from anchor ID to user ID when the visible identitie
 Use `net.watchText(url, interval, delay, listener)` for an HTTPS feed. The host downloads on a background thread and
 retries a failed request after one minute. Times are milliseconds. Both subscriptions return a disposer and stop when the plugin stops.
 
+## Port a settings view
+
+Use `TextInput` for inline edits and `SearchInput` for a submitted search query.
+Both call `onSubmit` from the keyboard action. `Checkbox` and `Radio` use
+controlled `checked` values. For a menu attached to a settings row, render
+`PopupMenu` with `MenuItem` children. Disabled items stay visible and cannot
+run their callbacks.
+
+`ui.showSheet` accepts a `Page` element and returns a function that closes the
+sheet. `ui.confirm` presents the system confirmation dialog. Opening another
+dialog for the same plugin replaces the previous dialog. The host dismisses the
+dialog when its owner stops.
+
+Call `toast` for brief feedback. `notifications.show(title, text)` uses Android's
+notification permission and returns false when notifications are disabled. Each
+plugin owns one replaceable notification, which it can clear with
+`notifications.cancel()`.
+
+For a native message menu entry, import `MessageActions` from
+`@sabicord/ui/surfaces`. Its `add` method returns a disposer and provides the
+selected message ID to the callback when Phoenix exposes a matching message
+anchor. Handle a null ID if no message context is available.
+
+Build the standalone showcase with `node tools/build-plugin.mjs samples/api-showcase`.
+Import the resulting ZIP and open **Sabicord API Showcase** in the Plugins page.
+
 ## Discord APIs
 
 Import the client APIs from `@sabicord/discord`.

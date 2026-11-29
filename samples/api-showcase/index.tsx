@@ -1,5 +1,6 @@
-import { definePluginSettings, plugin, toast, ui } from '@sabicord/api'
-import { Checkbox, Page, Radio, SearchInput, TableRow, TableRowGroup, Text, TextInput } from '@sabicord/ui/components'
+import { definePluginSettings, notifications, plugin, toast, ui } from '@sabicord/api'
+import { Checkbox, MenuItem, Page, PopupMenu, Radio, SearchInput, TableRow, TableRowGroup, Text, TextInput } from '@sabicord/ui/components'
+import { MessageActions } from '@sabicord/ui/surfaces'
 
 const schema = definePluginSettings({
 	text: { type: 'hidden', default: '' as string },
@@ -10,7 +11,13 @@ const schema = definePluginSettings({
 
 export default plugin({
 	settings: schema,
-	start() {},
+	start() {
+		MessageActions.add({
+			label: 'Showcase message action',
+			icon: 'StarIcon',
+			onPress: ({ messageId }) => toast(messageId ? 'Message context received' : 'Message context unavailable'),
+		})
+	},
 	SettingsComponent({ api: { settings, setSettings } }) {
 		const results = ['Composer', 'Channel list', 'Profile'].filter(item =>
 			item.toLowerCase().includes(settings.query.toLowerCase()))
@@ -29,7 +36,16 @@ export default plugin({
 				<Radio label="Second" checked={settings.choice === 'Second'}
 					onValueChange={() => setSettings({ choice: 'Second' })} />
 				<TableRowGroup title="Feedback">
+					<PopupMenu label="Open popup menu">
+						<MenuItem label="Use sample value" onPress={() => setSettings({ text: 'Selected from popup' })} />
+						<MenuItem label="Disabled example" disabled onPress={() => {}} />
+					</PopupMenu>
 					<TableRow label="Show toast" onPress={() => toast('Sabicord API showcase')} />
+					<TableRow label="Show notification" onPress={() => {
+						if (!notifications.show('Sabicord showcase notification', 'Posted by the showcase plugin.'))
+							toast('System notifications are disabled')
+					}} />
+					<TableRow label="Clear notification" onPress={() => notifications.cancel()} />
 					<TableRow label="Open sheet" onPress={() => {
 						const dismiss = ui.showSheet({
 							title: 'Showcase sheet',

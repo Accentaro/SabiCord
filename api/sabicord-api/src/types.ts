@@ -20,6 +20,12 @@ export interface Message {
 	cancel: boolean
 }
 
+export interface MessageAction {
+	label: string
+	icon?: string
+	onPress(context: Readonly<{ messageId: string | null }>): void
+}
+
 export interface CurrentUser {
 	id: string
 	username: string
@@ -251,8 +257,11 @@ export interface Host {
 	navigation: { open(target: NavigationTarget): boolean }
 	commands: { register(name: string, handler: (argumentsText: string) => void): () => void }
 	toast(message: string): void
+	/** One system notification per plugin. Showing another one replaces it. */
+	notifications: { show(title: string, text: string): boolean; cancel(): void }
 	clipboard: { readText(): string | null; writeText(text: string): void }
 	ui: {
+		addMessageAction(action: MessageAction): () => void
 		/** Opens a plugin-owned sheet. The returned function dismisses it. */
 		showSheet(options: { title: string; content: Element; onDismiss?(): void }): () => void
 		/** Asks for confirmation using an Android dialog. Cancel and Back dismiss it. */

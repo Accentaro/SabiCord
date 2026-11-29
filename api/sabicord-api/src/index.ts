@@ -16,6 +16,7 @@ export const stores = host.stores
 export const navigation = host.navigation
 export const commands = host.commands
 export const toast = host.toast
+export const notifications = host.notifications
 export const clipboard = host.clipboard
 /** Buttons next to Discord's, and the colour and image pickers. */
 export const ui = host.ui
