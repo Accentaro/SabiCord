@@ -38,10 +38,14 @@ public final class Files {
     }
 
     public static byte[] read(InputStream in) throws IOException {
+        return read(in, MAX_BYTES, "file");
+    }
+
+    private static byte[] read(InputStream in, int limit, String kind) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buffer = new byte[1 << 16];
         for (int n; (n = in.read(buffer)) > 0; ) {
-            if (n > MAX_BYTES - out.size()) throw new IOException("file is larger than " + (MAX_BYTES >> 20) + " MB");
+            if (n > limit - out.size()) throw new IOException(kind + " is larger than " + (MAX_BYTES >> 20) + " MB");
             out.write(buffer, 0, n);
         }
         return out.toByteArray();
@@ -71,14 +75,13 @@ public final class Files {
 
     /** Extracts a ZIP into {@code staging}. The manifest may sit at the root or inside one top-level folder. */
     public static File unzip(byte[] data, File staging) throws Exception {
-        long total = 0;
+        int remaining = MAX_BYTES;
         try (java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(data))) {
             for (java.util.zip.ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
                 if (entry.isDirectory()) continue;
                 File file = ThemePackage.resolve(staging, entry.getName());
-                byte[] bytes = read(zip);
-                total += bytes.length;
-                if (total > MAX_BYTES) throw new IOException("package is larger than " + (MAX_BYTES >> 20) + " MB");
+                byte[] bytes = read(zip, remaining, "package");
+                remaining -= bytes.length;
                 write(file, bytes);
             }
         }
