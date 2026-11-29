@@ -86,8 +86,15 @@ static JSValue host(JSContext *context, JSValueConst this_value, int argc, JSVal
     if ((*vm)->GetEnv(vm, (void **) &env, JNI_VERSION_1_6) != JNI_OK) return JS_ThrowInternalError(context, "no JNI env");
     size_t name_length = 0, json_length = 0;
     const char *name = argc > 0 ? JS_ToCStringLen(context, &name_length, argv[0]) : NULL;
-    const char *json = argc > 1 && !JS_IsUndefined(argv[1]) ? JS_ToCStringLen(context, &json_length, argv[1]) : NULL;
     if (!name) return JS_ThrowTypeError(context, "__host needs a name");
+    const char *json = NULL;
+    if (argc > 1 && !JS_IsUndefined(argv[1])) {
+        json = JS_ToCStringLen(context, &json_length, argv[1]);
+        if (!json) {
+            JS_FreeCString(context, name);
+            return JS_EXCEPTION;
+        }
+    }
     jbyteArray name_bytes = to_bytes(env, name, name_length);
     jbyteArray json_bytes = json ? to_bytes(env, json, json_length) : NULL;
     JS_FreeCString(context, name);
@@ -104,6 +111,9 @@ static JSValue host(JSContext *context, JSValueConst this_value, int argc, JSVal
         const char *chars = description ? (*env)->GetStringUTFChars(env, description, NULL) : NULL;
         JSValue error = JS_ThrowInternalError(context, "%s", chars ? chars : "host call failed");
         if (chars) (*env)->ReleaseStringUTFChars(env, description, chars);
+        if (description) (*env)->DeleteLocalRef(env, description);
+        (*env)->DeleteLocalRef(env, throwable);
+        (*env)->DeleteLocalRef(env, thrown);
         return error;
     }
     if (!answer) return JS_UNDEFINED;
