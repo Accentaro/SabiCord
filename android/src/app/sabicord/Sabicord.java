@@ -30,6 +30,7 @@ import app.sabicord.theme.BaseDetector;
 import app.sabicord.theme.ChatColors;
 import app.sabicord.theme.Recolour;
 import app.sabicord.theme.Surfaces;
+import app.sabicord.theme.SwitchStyles;
 import app.sabicord.theme.ThemeSurfaceRules;
 import app.sabicord.themes.Themes;
 import de.robv.android.xposed.IXposedHookLoadPackage;
@@ -51,6 +52,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
     private OpVisitor[] visitors;
     private Surfaces surfaces;
     private Recolour recolour;
+    private SwitchStyles switchStyles;
     private BaseDetector baseDetector;
     private Themes themes;
     private ThemeSurfaceRules themeSurfaces;
@@ -88,6 +90,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
         recolour = new Recolour(props, diagnostics);
         baseDetector = new BaseDetector(props);
         tree = new NodeTree(props);
+        switchStyles = new SwitchStyles(tree, props, recolour);
         Events events = new Events(tree, props, diagnostics);
         rules = new Rules(tree, props, events, diagnostics);
         decorate = new Decorate(tree, props, diagnostics);
@@ -226,6 +229,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
         walkers.add(settings);
         walkers.add(tree);
         walkers.add(rules);
+        walkers.add(switchStyles);
         visitors = walkers.toArray(new OpVisitor[0]);
         Perf.lap(diagnostics, "rest of start");
         diagnostics.info("started: " + props.size() + " props, theme " + themes.activeName());
@@ -271,7 +275,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
                 @Override
                 protected void afterHookedMethod(MethodHookParam call) {
                     if (call.getResult() instanceof int[]) {
-                        recolour.motionFrame((int[]) call.getResult(), tick, views);
+                        recolour.motionFrame((int[]) call.getResult(), tick, views, switchStyles);
                     }
                 }
             });
@@ -328,6 +332,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
             decorate.apply(views);
             rules.apply(views, themes.active());
             themeSurfaces.apply(views);
+            switchStyles.apply(views);
             settings.bind(views);
         } catch (Throwable error) {
             diagnostics.error("after applyOps", error);

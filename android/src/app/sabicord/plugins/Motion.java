@@ -1,5 +1,11 @@
 package app.sabicord.plugins;
 
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.Outline;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -16,7 +22,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import app.sabicord.bridge.HostViews;
 
-/** Animates the visibility of owned views after Phoenix applies their layout. */
+/** Applies motion and inherited appearance to owned views after Phoenix lays them out. */
 final class Motion {
     static final class Timing {
         final long duration;
@@ -63,11 +69,44 @@ final class Motion {
         }
     }
 
+    private static final class Background {
+        final int template;
+        Drawable source, copy;
+
+        Background(int template) { this.template = template; }
+    }
+
+    /** Phoenix's composed button background includes runtime layers absent from the clone's wire props. */
+    private static final class InheritedBackground extends Drawable {
+        private final Drawable source;
+
+        InheritedBackground(Drawable source) { this.source = source; }
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect from = source.getBounds(), to = getBounds();
+            if (from.isEmpty() || to.isEmpty()) return;
+            int saved = canvas.save();
+            canvas.translate(to.left, to.top);
+            canvas.scale((float) to.width() / from.width(), (float) to.height() / from.height());
+            canvas.translate(-from.left, -from.top);
+            source.draw(canvas);
+            canvas.restoreToCount(saved);
+        }
+
+        @Override public void setAlpha(int alpha) {}
+        @Override public void setColorFilter(ColorFilter filter) {}
+        @Override public void getOutline(Outline outline) { source.getOutline(outline); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
     private final Map<Integer, Target> targets = new ConcurrentHashMap<>();
     private final Map<Integer, Shift> shifts = new ConcurrentHashMap<>();
+    private final Map<Integer, Background> backgroundSources = new ConcurrentHashMap<>();
     private final Map<Integer, Applied> applied = new HashMap<>();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final AtomicBoolean pending = new AtomicBoolean();
+    private final AtomicBoolean backgroundPending = new AtomicBoolean();
     private final Runnable update = () -> {
         pending.set(false);
         refresh();
@@ -82,6 +121,11 @@ final class Motion {
 
     void remove(int id) {
         if (targets.remove(id) != null) removed = true;
+        backgroundSources.remove(id);
+    }
+
+    void inheritBackground(int id, int source) {
+        backgroundSources.put(id, new Background(source));
     }
 
     void shift(int id, float offset, Timing timing) {
@@ -90,6 +134,12 @@ final class Motion {
 
     void apply(HostViews hostViews) {
         views = hostViews;
+        if (!backgroundSources.isEmpty() && backgroundPending.compareAndSet(false, true)) {
+            main.post(() -> {
+                backgroundPending.set(false);
+                syncBackgrounds(hostViews);
+            });
+        }
         if (!removed && targets.isEmpty() && shifts.isEmpty()) return;
         if (Looper.myLooper() == Looper.getMainLooper()) refresh();
         else if (pending.compareAndSet(false, true)) main.post(update);
@@ -134,6 +184,24 @@ final class Motion {
                         .withEndAction(() -> view.setVisibility(target.visible ? View.VISIBLE : View.INVISIBLE))
                         .start();
             }
+        });
+    }
+
+    private void syncBackgrounds(HostViews hostViews) {
+        backgroundSources.forEach((id, background) -> {
+            View template = hostViews.get(background.template);
+            View clone = hostViews.get(id);
+            if (template == null || clone == null || template.isPressed()) return;
+            Drawable source = template.getBackground();
+            if (source == null) return;
+            if (source == background.source && clone.getBackground() == background.copy) {
+                background.copy.invalidateSelf();
+                return;
+            }
+            Drawable copy = new InheritedBackground(source);
+            clone.setBackground(copy);
+            background.source = source;
+            background.copy = copy;
         });
     }
 }

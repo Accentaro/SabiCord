@@ -2,6 +2,19 @@
 	"obsidian/obsidian": {
 		"paletteBase": "midnight",
 		"description": "Pure black, hairline borders and quiet silver accents.",
+		"semantic": {
+			"SWITCH_BACKGROUND_DEFAULT": "#000000",
+			"SWITCH_BACKGROUND_SELECTED_DEFAULT": "#000000",
+			"SWITCH_BORDER_DEFAULT": "#383838",
+			"SWITCH_BORDER_SELECTED_DEFAULT": "#888888",
+			"SWITCH_THUMB_BACKGROUND_DEFAULT": "#000000",
+			"SWITCH_THUMB_BACKGROUND_SELECTED_DEFAULT": "#000000",
+			"SWITCH_THUMB_BORDER_DEFAULT": "#a3a3a3",
+			"RADIO_BACKGROUND_SELECTED": "#000000",
+			"RADIO_BORDER_DEFAULT": "#585858",
+			"RADIO_BORDER_SELECTED": "#a3a3a3",
+			"RADIO_INDICATOR_SELECTED": "#a3a3a3"
+		},
 		"roles": {
 			"bg": { "#97979f1f": "#a1a1a820", "#5865f2": "#757577" },
 			"fg": { "#98a7f9": "#c2c2c8" }

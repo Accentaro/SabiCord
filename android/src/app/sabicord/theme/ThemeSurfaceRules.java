@@ -99,7 +99,11 @@ public final class ThemeSurfaceRules {
         JSONObject areas = background.areas;
         if (areas != null) {
             if (areas.optBoolean("serverlist")) placement.add("GuildBar");
-            if (areas.optBoolean("chat")) Collections.addAll(placement, "ChatBody", "ChatInput", "ChatHeader");
+            if (areas.optBoolean("chat")) {
+                Collections.addAll(placement, "ChatBody", "ChatInput");
+                Style header = active.surfaceRules.get("ChatHeader");
+                if (header == null || !header.props.has("background")) placement.add("ChatHeader");
+            }
             if (areas.optBoolean("settings")) placement.add("Settings");
         }
         JSONObject surfaces = background.surfaces;

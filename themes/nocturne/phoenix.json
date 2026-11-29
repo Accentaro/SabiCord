@@ -11,6 +11,7 @@
 			"fg": { "#98a7f9": "#a9d9ff" }
 		},
 		"surfaces": {
+			"ChatHeader": { "background": "BACKGROUND_BASE_LOWEST" },
 			"GuildBar": { "background": "BACKGROUND_BASE_LOWEST" },
 			"GuildBarServerIndicator": { "decorate": { "color": "#e8f7ff" } },
 			"MessageTimestamp": { "color": "#a6c3de" },

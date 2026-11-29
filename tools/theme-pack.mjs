@@ -107,7 +107,7 @@ const outGroups = {}
 for (const [groupId, g] of Object.entries(groups)) {
 	const themes = {}
 	for (const [themeId, theme] of Object.entries(g.themes)) {
-		const { paletteBase, description, placement, surfaces, ...colors } = phoenix[`${groupId}/${themeId}`] ?? {}
+		const { paletteBase, description, placement, semantic, surfaces, ...colors } = phoenix[`${groupId}/${themeId}`] ?? {}
 		const json = {
 			name: theme.name,
 			description: description ?? theme.description,
@@ -118,7 +118,7 @@ for (const [groupId, g] of Object.entries(groups)) {
 			if (!palette) throw new Error(`missing ${paletteBase} palette for ${groupId}/${themeId}`)
 			json.colors = {
 				...json.colors,
-				semantic: Object.fromEntries(['dark', 'darker', 'midnight', 'light'].map(base => [base, palette])),
+				semantic: Object.fromEntries(['dark', 'darker', 'midnight', 'light'].map(base => [base, { ...palette, ...semantic }])),
 			}
 		}
 		if (theme.background) {

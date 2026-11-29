@@ -1,7 +1,5 @@
 package app.sabicord.settings;
 
-import android.content.res.ColorStateList;
-import android.graphics.drawable.RippleDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -330,7 +328,7 @@ public final class SettingsEntry implements OpVisitor {
                 bound.put(entry.getKey(), new WeakReference<>(view));
                 Row row = entry.getValue();
                 view.setClickable(true);
-                view.setForeground(new RippleDrawable(ColorStateList.valueOf(0x22ffffff), null, null));
+                view.setForeground(Ui.ripple(0x22ffffff));
                 view.setOnClickListener(v -> open.accept(row, v));
             }
         });

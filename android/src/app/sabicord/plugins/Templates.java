@@ -179,6 +179,9 @@ final class Templates {
             changed[1] = true;
         }
         int id = createNode(source.type, root, source, values, copy, ops);
+        if (root != null && "you_bar_notifications_button".equals(source.semanticId)) {
+            motion.inheritBackground(id, source.id);
+        }
         if (source.children.length != 0 && (root == null || root.control == null)) {
             int[] children = new int[source.children.length];
             for (int i = 0; i < children.length; i++) {

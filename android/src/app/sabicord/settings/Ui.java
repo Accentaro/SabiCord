@@ -4,10 +4,15 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.ShapeDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.graphics.drawable.shapes.OvalShape;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -30,11 +35,13 @@ import app.sabicord.theme.CompiledTheme;
 final class Ui {
     final Activity activity;
     final int page, card, text, strong, muted, brand, onBrand, border, critical;
+    private final CompiledTheme theme;
     final Typeface regular, medium, bold;
     private java.util.Map<String, String> aliases;
 
     Ui(Activity activity, CompiledTheme theme) {
         this.activity = activity;
+        this.theme = theme;
         page = opaque(theme.token("BACKGROUND_BASE_LOWER", 0xff323339));
         card = opaque(theme.token("BACKGROUND_SURFACE_HIGH", 0xff3b3c43));
         text = theme.token("TEXT_DEFAULT", 0xffdbdee1);
@@ -77,8 +84,12 @@ final class Ui {
 
     /** Ripple feedback and a click action. */
     void pressable(View view, Runnable action) {
-        view.setForeground(new RippleDrawable(ColorStateList.valueOf((strong & 0xffffff) | 0x22000000), null, null));
+        view.setForeground(ripple((strong & 0xffffff) | 0x22000000));
         view.setOnClickListener(v -> action.run());
+    }
+
+    static RippleDrawable ripple(int colour) {
+        return new RippleDrawable(ColorStateList.valueOf(colour), null, new ColorDrawable(Color.WHITE));
     }
 
     /** A Phoenix icon by name (`ic_mana_star`), tinted; null when this build lacks it. */
@@ -117,6 +128,46 @@ final class Ui {
     android.widget.Switch toggle(boolean on) {
         android.widget.Switch toggle = new android.widget.Switch(activity);
         toggle.setChecked(on);
+        int thumbBorder = theme.token("SWITCH_THUMB_BORDER_DEFAULT", 0);
+        if (thumbBorder != 0) {
+            int stroke = dp(1.5f);
+            ShapeDrawable thumb = new ShapeDrawable(new OvalShape() {
+                private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+                @Override public void draw(Canvas canvas, Paint fill) {
+                    float x = getWidth() / 2f, y = getHeight() / 2f;
+                    float radius = Math.min(x, y);
+                    canvas.drawCircle(x, y, radius, fill);
+                    edge.setColor(thumbBorder);
+                    edge.setStyle(Paint.Style.STROKE);
+                    edge.setStrokeWidth(stroke);
+                    canvas.drawCircle(x, y, radius - stroke / 2f, edge);
+                }
+            });
+            thumb.getPaint().setColor(theme.token("SWITCH_THUMB_BACKGROUND_DEFAULT", page));
+            thumb.setIntrinsicWidth(dp(20));
+            thumb.setIntrinsicHeight(dp(20));
+            GradientDrawable selected = rounded(theme.token("SWITCH_BACKGROUND_SELECTED_DEFAULT", page), 14);
+            selected.setStroke(dp(1), theme.token("SWITCH_BORDER_SELECTED_DEFAULT", strong));
+            GradientDrawable unselected = rounded(theme.token("SWITCH_BACKGROUND_DEFAULT", page), 14);
+            unselected.setStroke(dp(1), theme.token("SWITCH_BORDER_DEFAULT", border));
+            for (GradientDrawable shape : new GradientDrawable[] {selected, unselected}) {
+                shape.setSize(dp(56), dp(28));
+            }
+            StateListDrawable track = new StateListDrawable() {
+                @Override public boolean getPadding(android.graphics.Rect padding) {
+                    padding.set(dp(4), 0, dp(4), 0);
+                    return true;
+                }
+            };
+            track.addState(new int[] {android.R.attr.state_checked}, selected);
+            track.addState(new int[0], unselected);
+            toggle.setThumbDrawable(thumb);
+            toggle.setTrackDrawable(track);
+            toggle.setSwitchMinWidth(dp(56));
+            toggle.setSplitTrack(false);
+            return toggle;
+        }
         toggle.setThumbTintList(new ColorStateList(new int[][] {{android.R.attr.state_checked}, {}}, new int[] {onBrand, muted}));
         toggle.setTrackTintList(new ColorStateList(new int[][] {{android.R.attr.state_checked}, {}}, new int[] {brand, border | 0xff000000}));
         return toggle;
@@ -124,20 +175,25 @@ final class Ui {
 
     /** A radio ring: an outline, filled with a dot when selected. */
     View ring(boolean selected, boolean enabled) {
-        int colour = !enabled ? muted & 0x80ffffff : selected ? brand : muted;
+        int indicator = theme.token("RADIO_INDICATOR_SELECTED", 0);
+        int chosen = indicator == 0 ? brand : theme.token("RADIO_BORDER_SELECTED", indicator);
+        int normal = indicator == 0 ? muted : theme.token("RADIO_BORDER_DEFAULT", muted);
+        int colour = !enabled ? normal & 0x80ffffff : selected ? chosen : normal;
+        int strokeWidth = indicator == 0 ? dp(2) : dp(1.5f);
         View ring = new View(activity) {
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
             @Override
             protected void onDraw(Canvas canvas) {
-                float centre = getWidth() / 2f, stroke = dp(2);
+                float centre = getWidth() / 2f;
                 paint.setColor(colour);
                 paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(stroke);
-                canvas.drawCircle(centre, centre, centre - stroke, paint);
+                paint.setStrokeWidth(strokeWidth);
+                canvas.drawCircle(centre, centre, centre - strokeWidth, paint);
                 if (!selected) return;
+                paint.setColor(indicator == 0 ? colour : indicator);
                 paint.setStyle(Paint.Style.FILL);
-                canvas.drawCircle(centre, centre, centre - stroke * 3, paint);
+                canvas.drawCircle(centre, centre, dp(indicator == 0 ? 6 : 4), paint);
             }
         };
         ring.setLayoutParams(new LinearLayout.LayoutParams(dp(24), dp(24)));

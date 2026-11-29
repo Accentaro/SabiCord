@@ -21,7 +21,10 @@ export function hideProfileEffects(scope: NonNullable<typeof ui.scope>) {
 export function hideNameplates(hide: NonNullable<typeof ui.hideAssetAncestors>) {
 	const removeMembers = ui.hide({ id: 'channel.details.member', family: true, parents: 1, path: [0], type: 'stack' })
 	const removeYouBar = hide(youBar, { includes: '/nameplates/', parents: 0, type: 'image' })
-	return () => { removeYouBar(); removeMembers() }
+	// The selected DM's artwork is drawn in a sibling behind the accessible row.
+	const removeDmRows = hide({ id: 'dm.row', family: true, previousSibling: true, type: 'stack' },
+		{ includes: '/collectibles-shop/', parents: 1, type: 'stack' })
+	return () => { removeDmRows(); removeYouBar(); removeMembers() }
 }
 
 export function hideProfileFrames(hide: NonNullable<typeof ui.hideAssetAncestors>) {

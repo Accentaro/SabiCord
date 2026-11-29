@@ -127,7 +127,7 @@ public final class Recolour implements OpVisitor {
     }
 
     /** Phoenix 357200's motion frame starts with triples of node id, motion property and value. */
-    public void motionFrame(int[] frame, boolean tick, HostViews views) {
+    public void motionFrame(int[] frame, boolean tick, HostViews views, SwitchStyles switches) {
         CompiledTheme current = theme;
         if (current.isEmpty() || frame.length == 0) return;
         // nativeTick prefixes a counted layout section. nativeFrameInto starts with the property count.
@@ -136,10 +136,10 @@ public final class Recolour implements OpVisitor {
         int count = frame[start];
         if (count < 0 || count > (frame.length - start - 1) / 3) return;
 
-        int thumbBorder = current.token("SWITCH_THUMB_BORDER_DEFAULT", 0);
         int radioIndicator = current.token("RADIO_INDICATOR_SELECTED", 0);
         for (int index = start + 1, end = start + 1 + count * 3; index < end; index += 3) {
             int property = frame[index + 1];
+            if (switches.motionColor(frame, index, property)) continue;
             String role;
             switch (property) {
                 case 8: role = "bg"; break;
@@ -153,35 +153,14 @@ public final class Recolour implements OpVisitor {
             if (to == null) continue;
             frame[index + 2] = to.intValue();
 
-            boolean thumb = property == 8 && from == 0xffffffffL && to == 0xff000000L;
-            boolean selectedRadio = property == 10 && from == selectedRadioColour;
-            int controlColour = thumb ? thumbBorder : selectedRadio ? radioIndicator : 0;
-            if (controlColour == 0 || views == null || Looper.myLooper() != Looper.getMainLooper()) continue;
+            if (property != 10 || from != selectedRadioColour || radioIndicator == 0
+                    || views == null || Looper.myLooper() != Looper.getMainLooper()) continue;
             View control = views.get(frame[index]);
             if (control == null) continue;
-            if (control.getWidth() > 0) styleControl(control, thumb, controlColour);
+            if (control.getWidth() > 0) colourRadioIndicator(control, radioIndicator);
             else control.postOnAnimation(() -> {
-                if (theme == current) styleControl(control, thumb, controlColour);
+                if (theme == current) colourRadioIndicator(control, radioIndicator);
             });
-        }
-    }
-
-    private static void styleControl(View control, boolean thumb, int colour) {
-        if (thumb) outlineSwitchThumb(control, colour);
-        else colourRadioIndicator(control, colour);
-    }
-
-    private static void outlineSwitchThumb(View thumb, int colour) {
-        if (!(thumb.getParent() instanceof ViewGroup) || !(thumb.getBackground() instanceof GradientDrawable)) return;
-        ViewGroup track = (ViewGroup) thumb.getParent();
-        GradientDrawable shape = (GradientDrawable) thumb.getBackground();
-        int width = thumb.getWidth(), height = thumb.getHeight();
-        // The switch is a circular view inside a wider pill. A radio ring has a square parent.
-        if (height > 0 && Math.abs(width - height) <= 1 && height < track.getHeight()
-                && track.getWidth() > track.getHeight() * 1.5 && track.getChildCount() == 1
-                && shape.getCornerRadius() >= height / 2f) {
-            int stroke = Math.max(1, Math.round(thumb.getResources().getDisplayMetrics().density));
-            shape.setStroke(stroke, colour);
         }
     }
 
