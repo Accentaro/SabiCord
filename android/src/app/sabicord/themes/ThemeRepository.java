@@ -29,7 +29,7 @@ public final class ThemeRepository {
 
     public void setPluginPackages(java.util.function.Supplier<List<ThemePackage>> source) { pluginPackages = source; }
 
-    public List<ThemePackage> list(List<String> errors) {
+    public synchronized List<ThemePackage> list(List<String> errors) {
         List<ThemePackage> list = new ArrayList<>(pluginPackages.get());
         File[] directories = packages.listFiles(File::isDirectory);
         if (directories == null) return list;
@@ -45,7 +45,7 @@ public final class ThemeRepository {
         return list;
     }
 
-    public ThemePackage get(String id) throws Exception {
+    public synchronized ThemePackage get(String id) throws Exception {
         ThemePackage plugin = fromPlugin(id);
         if (plugin != null) return plugin;
         File directory = new File(packages, id);
@@ -53,23 +53,24 @@ public final class ThemeRepository {
         return load(directory);
     }
 
-    public void remove(String id) {
+    public synchronized void remove(String id) {
         if (ThemePackage.PACKAGE_ID.matcher(id).matches()) Files.deleteTree(new File(packages, id));
     }
 
     /** Installs {@code data} (ZIP or JSON) and returns the package. Call off the main thread. */
     public ThemePackage install(byte[] data) throws Exception {
-        File staging = new File(packages, ".staging");
-        Files.deleteTree(staging);
-        if (!staging.mkdirs()) throw new IOException("cannot create " + staging);
+        java.nio.file.Files.createDirectories(packages.toPath());
+        File staging = java.nio.file.Files.createTempDirectory(packages.toPath(), ".staging-").toFile();
         try {
             File content = Files.isZip(data) ? Files.unzip(data, staging) : stageJson(data, staging);
             ThemePackage staged = load(content);
             downloadBackgrounds(staged);
-            File target = new File(packages, staged.id);
-            Files.deleteTree(target);
-            if (!content.renameTo(target)) throw new IOException("cannot install " + staged.id);
-            return load(target);
+            synchronized (this) {
+                File target = new File(packages, staged.id);
+                Files.deleteTree(target);
+                if (!content.renameTo(target)) throw new IOException("cannot install " + staged.id);
+                return load(target);
+            }
         } finally {
             Files.deleteTree(staging);
         }
