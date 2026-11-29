@@ -50,6 +50,8 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
  */
 public final class Sabicord implements IXposedHookLoadPackage {
     private Diagnostics diagnostics;
+    private ExpressionMotion expressionMotion;
+    private app.sabicord.motion.SurfaceMotion surfaceMotion;
     private OpVisitor[] visitors;
     private Surfaces surfaces;
     private Recolour recolour;
@@ -101,6 +103,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
         themes = new Themes(new File(root, "themes"), recolour, surfaces, themeSurfaces, diagnostics);
         // Plugins first: what their preInit registers (themes, icon, font, emoji packs) is pickable like a package.
         PluginRepository plugins = new PluginRepository(new File(root, "plugins"));
+        BundledPackages.install(root, plugins, diagnostics);
         Perf.lap(diagnostics, "stores");
         PluginRuntime runtime = new PluginRuntime(plugins, new File(root.getParentFile(), "store"), diagnostics);
         runtime.setUi(tree, props, rules, events, decorate, versionCode(param));
@@ -189,7 +192,11 @@ public final class Sabicord implements IXposedHookLoadPackage {
                                     if (commands != null) frame = commands;
                                     byte[] ours = frame.length == 0 ? null : events.filter(frame);
                                     if (ours != null) frame = ours;
-                                    byte[] gifs = frame.length == 0 || !runtime.hasMessageHooks() ? null : bridge.filter(frame, runtime::gifPick);
+                                    byte[] gifs = frame.length == 0 || !runtime.hasMessageHooks() ? null : bridge.filter(frame, url -> {
+                                        boolean cancelled = runtime.gifPick(url);
+                                        if (cancelled && expressionMotion != null) expressionMotion.finishInlinePick();
+                                        return cancelled;
+                                    });
                                     if (gifs != null) frame = gifs;
                                     if (frame.length == 0) call.setResult(true);
                                     else if (frame != call.args[1]) call.args[1] = frame;
@@ -211,11 +218,43 @@ public final class Sabicord implements IXposedHookLoadPackage {
         Handler settingsMain = new Handler(Looper.getMainLooper());
         app.sabicord.settings.QuotePopup quotePopup = new app.sabicord.settings.QuotePopup(tree, props, () -> views, runtime, themes::active);
         runtime.setQuotePopup(quotePopup);
+        expressionMotion = new ExpressionMotion(tree, events);
+        ExpressionOverlay expressionOverlay = versionCode(param) == 357200 ? new ExpressionOverlay(tree) : null;
+        surfaceMotion = new app.sabicord.motion.SurfaceMotion(tree);
+        XposedHelpers.findAndHookMethod(android.app.Activity.class, "onPostResume", new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam call) {
+                android.app.Activity activity = (android.app.Activity) call.thisObject;
+                expressionMotion.bind(activity);
+                if (expressionOverlay != null) {
+                    View decor = activity.getWindow().getDecorView();
+                    decor.post(() -> expressionOverlay.readInsets(decor));
+                }
+            }
+        });
         XposedHelpers.findAndHookMethod(android.app.Activity.class, "dispatchTouchEvent", android.view.MotionEvent.class, new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam call) {
                 android.view.MotionEvent event = (android.view.MotionEvent) call.args[0];
+                android.app.Activity activity = (android.app.Activity) call.thisObject;
+                if (expressionOverlay != null && event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN)
+                    expressionOverlay.readInsets(activity.getWindow().getDecorView());
+                surfaceMotion.touch(event, views);
                 if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && runtime.quoteEnabled())
-                    quotePopup.touch((android.app.Activity) call.thisObject, event);
+                    quotePopup.touch(activity, event);
+                ExpressionMotion.Action action = expressionMotion.touch(activity, event);
+                if (action == ExpressionMotion.Action.CANCEL_CHILD) {
+                    android.view.MotionEvent cancel = android.view.MotionEvent.obtain(event);
+                    cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
+                    call.args[0] = cancel;
+                    call.setObjectExtra("expressionCancel", cancel);
+                } else if (action == ExpressionMotion.Action.CONSUME) call.setResult(true);
+            }
+
+            @Override protected void afterHookedMethod(MethodHookParam call) {
+                Object cancel = call.getObjectExtra("expressionCancel");
+                if (cancel instanceof android.view.MotionEvent) {
+                    ((android.view.MotionEvent) cancel).recycle();
+                    if (!call.hasThrowable()) call.setResult(true);
+                }
             }
         });
         runtime.setSettingsPresentation((plugin, node) -> settingsMain.post(() -> {
@@ -231,8 +270,10 @@ public final class Sabicord implements IXposedHookLoadPackage {
         walkers.add(recolour);
         walkers.add(settings);
         walkers.add(tree);
+        if (expressionOverlay != null) walkers.add(expressionOverlay);
         walkers.add(rules);
         walkers.add(switchStyles);
+        if (versionCode(param) == 357200) walkers.add(new app.sabicord.motion.PhoenixMotion());
         visitors = walkers.toArray(new OpVisitor[0]);
         Perf.lap(diagnostics, "rest of start");
         diagnostics.info("started: " + props.size() + " props, theme " + themes.activeName());
@@ -331,6 +372,8 @@ public final class Sabicord implements IXposedHookLoadPackage {
                 views = new HostViews(guestHost);
                 if (chat != null) chat.setViews(views);
             }
+            expressionMotion.observe(views);
+            surfaceMotion.observe(views);
             surfaces.apply(views);
             youBarOutline.apply(views);
             decorate.apply(views);

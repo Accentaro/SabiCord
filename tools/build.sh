@@ -59,6 +59,10 @@ native="$here/../build/native/arm64-v8a/libsabicord_js.so"
 [ -f "$native" ] || bash "$here/build-native.sh"
 python -I -c "import sys, zipfile; z = zipfile.ZipFile(sys.argv[1], 'a'); z.write(sys.argv[2], 'classes.dex'); z.write(sys.argv[3], 'lib/arm64-v8a/libsabicord_js.so', zipfile.ZIP_STORED); z.write(sys.argv[4], 'assets/licenses/quickjs-ng.txt'); z.close()" \
 	"$out/unsigned.apk" "$out/dex/classes.dex" "$native" "$here/../build/native/LICENSE.quickjs-ng"
+if [ -n "${SABICORD_BUNDLED_PACKAGES:-}" ]; then
+	python -I -c 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1], "a"); z.write(sys.argv[2], "assets/sabicord/bundled.zip"); z.close()' \
+		"$(cygpath -w "$out/unsigned.apk")" "$(cygpath -w "$SABICORD_BUNDLED_PACKAGES")"
+fi
 "$build_tools/zipalign.exe" -f -P 16 4 "$(cygpath -w "$out/unsigned.apk")" "$(cygpath -w "$out/aligned.apk")"
 cmd //c "$(cygpath -w "$build_tools/apksigner.bat")" sign --ks "$(cygpath -w "$key")" --ks-pass "pass:$password" \
 	--out "$(cygpath -w "$out/module.apk")" "$(cygpath -w "$out/aligned.apk")"

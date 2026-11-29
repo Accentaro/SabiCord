@@ -129,7 +129,7 @@ final class Motion {
     }
 
     void shift(int id, float offset, Timing timing) {
-        if (timing.duration != 0 && offset != 0) shifts.put(id, new Shift(offset, timing));
+        if (timing.duration != 0 && offset != 0 && app.sabicord.motion.Motion.enabled()) shifts.put(id, new Shift(offset, timing));
     }
 
     void apply(HostViews hostViews) {
@@ -156,7 +156,7 @@ final class Motion {
             float offset = shift.offset * view.getResources().getDisplayMetrics().density;
             view.animate().cancel();
             view.setTranslationX(view.getTranslationX() + offset);
-            view.animate().translationX(0f).setDuration(shift.timing.duration).setInterpolator(shift.timing.easing).start();
+            app.sabicord.motion.Motion.transition(view, shift.timing.duration, shift.timing.easing).translationX(0f).start();
         });
         applied.entrySet().removeIf(entry -> {
             if (targets.containsKey(entry.getKey())) return false;
@@ -172,15 +172,15 @@ final class Motion {
             view.animate().cancel();
             float alpha = target.visible ? 1f : 0f;
             float scale = target.visible ? 1f : 0.6f;
-            if (last == null || last.view != view || target.timing.duration == 0) {
+            if (last == null || last.view != view || target.timing.duration == 0 || !app.sabicord.motion.Motion.enabled()) {
                 view.setAlpha(alpha);
                 view.setScaleX(scale);
                 view.setScaleY(scale);
                 view.setVisibility(target.visible ? View.VISIBLE : View.INVISIBLE);
             } else {
                 view.setVisibility(View.VISIBLE);
-                view.animate().alpha(alpha).scaleX(scale).scaleY(scale)
-                        .setDuration(target.timing.duration).setInterpolator(target.timing.easing)
+                app.sabicord.motion.Motion.transition(view, target.timing.duration, target.timing.easing)
+                        .alpha(alpha).scaleX(scale).scaleY(scale)
                         .withEndAction(() -> view.setVisibility(target.visible ? View.VISIBLE : View.INVISIBLE))
                         .start();
             }

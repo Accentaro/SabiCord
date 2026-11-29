@@ -84,7 +84,12 @@ public final class OpWalker {
                 case 6: if (u8() != 0) position += need(4); break;
                 case 7: position += need(4); skip(u8()); break;
                 case 8: break;
-                case 9: skipWords(); break;
+                case 9: {
+                    int start = position + 4;
+                    skipWords();
+                    for (OpVisitor visitor : visitors) visitor.motion(batch, start, position);
+                    break;
+                }
                 case 10: {
                     int parent = i32(), edits = count(i32());
                     for (OpVisitor visitor : visitors) visitor.childEditsStart(parent, opAt);

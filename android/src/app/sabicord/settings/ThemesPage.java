@@ -29,6 +29,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
+import app.sabicord.motion.Motion;
+
 import app.sabicord.Diagnostics;
 import app.sabicord.plugins.Avatars;
 import app.sabicord.plugins.DeepLink;
@@ -135,10 +137,20 @@ public final class ThemesPage {
     private boolean isSubPage() { return parent() != null; }
 
     private void go(Page next) {
+        boolean back = next == parent();
         page = next;
         message = null;
         render();
         ((ScrollView) content.getParent()).scrollTo(0, 0);
+        content.animate().cancel();
+        content.setTranslationX(0);
+        content.setAlpha(1);
+        if (Motion.enabled()) {
+            int direction = content.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? -1 : 1;
+            content.setTranslationX(ui.dp(back ? -16 : 16) * direction);
+            content.setAlpha(.82f);
+            Motion.transition(content, 240).translationX(0).alpha(1).start();
+        }
     }
 
     // ---- pages ----------------------------------------------------------------------------------------------------

@@ -17,7 +17,6 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
@@ -25,6 +24,8 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+
+import app.sabicord.motion.Motion;
 
 import app.sabicord.theme.CompiledTheme;
 
@@ -248,48 +249,67 @@ final class Ui {
         scroll.addView(content);
         body.addView(scroll);
         Dialog sheet = new Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar) {
-            private final int slop = ViewConfiguration.get(activity).getScaledTouchSlop();
             private final int[] contentPosition = new int[2];
-            private float downX, downY;
-            private boolean canDrag, dragging;
+            private final Motion.Axis axis = new Motion.Axis(body::setTranslationY);
+            private Motion.Drag drag;
+            private float start;
 
             @Override
             public boolean dispatchTouchEvent(MotionEvent event) {
                 int action = event.getActionMasked();
                 if (action == MotionEvent.ACTION_DOWN) {
-                    body.animate().cancel();
-                    body.setTranslationY(0);
+                    clearDrag();
                     scroll.getLocationOnScreen(contentPosition);
-                    downX = event.getRawX();
-                    downY = event.getRawY();
-                    canDrag = downY < contentPosition[1] || !scroll.canScrollVertically(-1);
-                    dragging = false;
-                }
-                float distance = event.getRawY() - downY;
-                if (action == MotionEvent.ACTION_MOVE && canDrag) {
-                    float horizontal = Math.abs(event.getRawX() - downX);
-                    if (!dragging && Math.max(horizontal, Math.abs(distance)) > slop) {
-                        canDrag = distance > horizontal;
-                        dragging = canDrag;
-                        if (dragging) {
+                    if (event.getRawY() < contentPosition[1] || !scroll.canScrollVertically(-1))
+                        drag = new Motion.Drag(body, event);
+                } else if (drag != null) {
+                    boolean consumed = drag.claimed();
+                    if (!drag.valid(event) || action == MotionEvent.ACTION_CANCEL) {
+                        clearDrag();
+                        if (consumed) axis.settle(0, 0, body.getHeight(), () -> {});
+                        return consumed || super.dispatchTouchEvent(event);
+                    }
+                    float delta = drag.update(event);
+                    if (!consumed && action == MotionEvent.ACTION_MOVE) {
+                        int classified = drag.classify(event, delta, axis.position() > 0 ? 0 : 1);
+                        if (classified < 0) clearDrag();
+                        if (classified > 0) {
+                            consumed = true;
+                            axis.interrupt();
+                            start = axis.position();
                             MotionEvent cancel = MotionEvent.obtain(event);
                             cancel.setAction(MotionEvent.ACTION_CANCEL);
                             super.dispatchTouchEvent(cancel);
                             cancel.recycle();
                         }
                     }
-                    if (dragging) {
-                        body.setTranslationY(Math.max(0, distance));
-                        return true;
+                    if (consumed) axis.move(Motion.clamp(start + delta, body.getHeight()));
+                    if (action == MotionEvent.ACTION_UP) {
+                        float velocity = drag.velocity();
+                        clearDrag();
+                        if (consumed) {
+                            float range = body.getHeight();
+                            boolean dismiss = Motion.openAfterRelease(axis.position(), range, velocity);
+                            axis.settle(dismiss ? range : 0, velocity, range, () -> {
+                                if (dismiss) cancel();
+                            });
+                        }
                     }
-                }
-                if (dragging && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)) {
-                    dragging = false;
-                    if (action == MotionEvent.ACTION_UP && distance >= dp(72)) cancel();
-                    else body.animate().translationY(0).setDuration(140).start();
-                    return true;
+                    if (consumed) return true;
                 }
                 return super.dispatchTouchEvent(event);
+            }
+
+            @Override protected void onStop() {
+                clearDrag();
+                axis.interrupt();
+                axis.move(0);
+                super.onStop();
+            }
+
+            private void clearDrag() {
+                if (drag != null) drag.recycle();
+                drag = null;
             }
         };
         sheet.setContentView(body);

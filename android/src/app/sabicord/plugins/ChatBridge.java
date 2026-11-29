@@ -94,9 +94,11 @@ public final class ChatBridge {
     public boolean insertText(String text) {
         HostViews hostViews = views;
         int node;
+        boolean focus;
         synchronized (tree) {
             NodeTree.Node target = composer();
             node = target == null ? -1 : target.id;
+            focus = tree.find("xp-sheet").isEmpty();
         }
         if (hostViews == null || node == -1) return false;
         main.post(() -> {
@@ -109,7 +111,7 @@ public final class ChatBridge {
                 Editable editable = input.getText();
                 int cursor = Math.max(0, input.getSelectionEnd());
                 editable.insert(Math.min(cursor, editable.length()), text);
-                input.requestFocus();
+                if (focus) input.requestFocus();
             } catch (Throwable error) {
                 diagnostics.error("insertText", error);
             }

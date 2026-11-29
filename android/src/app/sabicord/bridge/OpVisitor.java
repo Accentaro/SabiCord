@@ -33,6 +33,8 @@ public interface OpVisitor {
 
     default void root(int id) {}
 
+    default void motion(Batch batch, int start, int end) {}
+
     /** The whole batch was read. Visitors may append ops here. Not called when parsing stopped early. */
     default void end(Batch batch) {}
 }
