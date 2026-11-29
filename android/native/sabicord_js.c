@@ -109,7 +109,8 @@ static JSValue host(JSContext *context, JSValueConst this_value, int argc, JSVal
         jmethodID to_string = (*env)->GetMethodID(env, throwable, "toString", "()Ljava/lang/String;");
         jstring description = (*env)->CallObjectMethod(env, thrown, to_string);
         const char *chars = description ? (*env)->GetStringUTFChars(env, description, NULL) : NULL;
-        JSValue error = JS_ThrowInternalError(context, "%s", chars ? chars : "host call failed");
+        // QuickJS-ng marks InternalError as uncatchable.
+        JSValue error = JS_ThrowPlainError(context, "%s", chars ? chars : "host call failed");
         if (chars) (*env)->ReleaseStringUTFChars(env, description, chars);
         if (description) (*env)->DeleteLocalRef(env, description);
         (*env)->DeleteLocalRef(env, throwable);
