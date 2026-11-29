@@ -72,8 +72,11 @@
 				for (const callback of registered) delete callbacks[callback];
 				throw error;
 			}
+			let disposed = false;
 			const dispose = () => {
+				if (disposed) return;
 				call(removal, { plugin: id, id: rule });
+				disposed = true;
 				for (const callback of registered) delete callbacks[callback];
 				remove(entry.cleanups, dispose);
 			};
