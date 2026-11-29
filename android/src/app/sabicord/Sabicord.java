@@ -214,7 +214,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
         Perf.lap(diagnostics, "plugin start");
         app.sabicord.plugins.Avatars avatars = new app.sabicord.plugins.Avatars(props, new File(root, "cache/avatars.json"), diagnostics);
         for (PluginRepository.Plugin plugin : plugins.list(new java.util.ArrayList<>())) avatars.want(plugin.people);
-        ThemesPage page = new ThemesPage(themes, plugins, runtime, avatars, diagnostics);
+        ThemesPage page = new ThemesPage(themes, plugins, runtime, avatars, diagnostics, versionCode(param));
         Handler settingsMain = new Handler(Looper.getMainLooper());
         app.sabicord.settings.QuotePopup quotePopup = new app.sabicord.settings.QuotePopup(tree, props, () -> views, runtime, themes::active);
         runtime.setQuotePopup(quotePopup);

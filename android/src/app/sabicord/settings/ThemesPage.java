@@ -32,6 +32,7 @@ import java.util.List;
 import app.sabicord.motion.Motion;
 
 import app.sabicord.Diagnostics;
+import app.sabicord.HostedCatalog;
 import app.sabicord.plugins.Avatars;
 import app.sabicord.plugins.DeepLink;
 import app.sabicord.plugins.PluginRepository;
@@ -67,6 +68,7 @@ public final class ThemesPage {
     private final PluginRepository plugins;
     private final Avatars avatars;
     private final PluginRuntime runtime;
+    private final long phoenixBuild;
     private boolean pluginChanging;
     private final Diagnostics diagnostics;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -84,12 +86,14 @@ public final class ThemesPage {
     /** Android 13+ back callback, registered while a Customization sub-page shows. */
     private Object backCallback;
 
-    public ThemesPage(Themes themes, PluginRepository plugins, PluginRuntime runtime, Avatars avatars, Diagnostics diagnostics) {
+    public ThemesPage(Themes themes, PluginRepository plugins, PluginRuntime runtime, Avatars avatars,
+                      Diagnostics diagnostics, long phoenixBuild) {
         this.avatars = avatars;
         this.themes = themes;
         this.plugins = plugins;
         this.runtime = runtime;
         this.diagnostics = diagnostics;
+        this.phoenixBuild = phoenixBuild;
     }
 
     /** Opens a row's page from a view inside Discord's activity. */
@@ -734,7 +738,12 @@ public final class ThemesPage {
         ui.sheetRow(rows, "ic_mana_browser_link", "Import from a link",
                 "A link to a theme package or a theme JSON.", ui.strong, () -> {
                     sheet.dismiss();
-                    linkSheet();
+                    linkSheet(false);
+                });
+        ui.sheetRow(rows, "ic_mana_browser_link", "Update from a catalog",
+                "Update installed plugins and themes from a trusted catalog.", ui.strong, () -> {
+                    sheet.dismiss();
+                    linkSheet(true);
                 });
         String clip = clipboard();
         boolean hasJson = clip != null && clip.startsWith("{");
@@ -758,11 +767,11 @@ public final class ThemesPage {
         sheet.show();
     }
 
-    private void linkSheet() {
+    private void linkSheet(boolean catalog) {
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
         EditText input = new EditText(activity);
-        input.setHint("https://...");
+        input.setHint(catalog ? "https://…/index.json" : "https://...");
         input.setHintTextColor(ui.muted);
         input.setTextColor(ui.strong);
         input.setSingleLine(true);
@@ -773,20 +782,30 @@ public final class ThemesPage {
         String clip = clipboard();
         if (clip != null && clip.startsWith("http")) input.setText(clip);
         body.addView(input, ui.fill(0));
-        TextView button = ui.text("Import", 16, ui.bold, ui.onBrand);
+        TextView button = ui.text(catalog ? "Check for updates" : "Import", 16, ui.bold, ui.onBrand);
         button.setGravity(Gravity.CENTER);
         button.setPadding(0, ui.dp(12), 0, ui.dp(12));
         button.setBackground(ui.rounded(ui.brand, 10));
         button.setClipToOutline(true);
         body.addView(button, ui.fill(12));
-        Dialog sheet = ui.sheet("Import from a link", body);
+        Dialog sheet = ui.sheet(catalog ? "Update from a catalog" : "Import from a link", body);
         ui.pressable(button, () -> {
             String link = input.getText().toString().trim();
             if (link.isEmpty()) return;
             sheet.dismiss();
-            background(() -> installAny(Files.download(link)));
+            if (catalog) changePlugin("Checking the add-on catalog…", () -> updateAddOns(link));
+            else background(() -> installAny(Files.download(link)));
         });
         sheet.show();
+    }
+
+    private String updateAddOns(String link) throws Exception {
+        HostedCatalog.Result result = HostedCatalog.update(link, phoenixBuild, plugins, themes.repository());
+        if (result.updated > 0) changed = true;
+        String summary = result.updated == 0 ? "No compatible updates installed."
+                : "Updated " + result.updated + (result.updated == 1 ? " add-on." : " add-ons.") + " Restart to apply.";
+        if (!result.failures.isEmpty()) throw new IOException(summary + " " + String.join("\n", result.failures));
+        return summary;
     }
 
     private void installedSheet() {

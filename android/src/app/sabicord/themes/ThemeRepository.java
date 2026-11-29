@@ -59,14 +59,33 @@ public final class ThemeRepository {
 
     /** Installs {@code data} (ZIP or JSON) and returns the package. Call off the main thread. */
     public ThemePackage install(byte[] data) throws Exception {
+        return install(data, null, null, null);
+    }
+
+    public boolean update(byte[] data, String id, String current, String version) throws Exception {
+        return install(data, id, current, version) != null;
+    }
+
+    private ThemePackage install(byte[] data, String id, String current, String version) throws Exception {
         java.nio.file.Files.createDirectories(packages.toPath());
         File staging = java.nio.file.Files.createTempDirectory(packages.toPath(), ".staging-").toFile();
         try {
             File content = Files.isZip(data) ? Files.unzip(data, staging) : stageJson(data, staging);
             ThemePackage staged = load(content);
+            if (id != null) {
+                if (!id.equals(staged.id) || staged.fromPlugin || (!staged.version.isEmpty() && !version.equals(staged.version))) {
+                    throw new IOException("theme manifest does not match the catalog");
+                }
+                if (staged.version.isEmpty()) {
+                    File file = new File(content, "manifest.json");
+                    JSONObject manifest = new JSONObject(Files.readText(file)).put("version", version);
+                    java.nio.file.Files.write(file.toPath(), manifest.toString(2).getBytes(StandardCharsets.UTF_8));
+                }
+            }
             downloadBackgrounds(staged);
             synchronized (this) {
                 File target = new File(packages, staged.id);
+                if (id != null && (!target.isDirectory() || !current.equals(load(target).version))) return null;
                 File previous = new File(packages, staging.getName() + ".previous");
                 return Files.replaceDirectory(content, target, previous, () -> load(target));
             }

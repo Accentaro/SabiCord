@@ -134,6 +134,18 @@ public final class PluginRepository {
     }
 
     synchronized Plugin install(byte[] data, InstallStep beforeCommit) throws Exception {
+        return install(data, null, null, null, beforeCommit);
+    }
+
+    public synchronized boolean update(byte[] data, String id, String current, String version, String range) throws Exception {
+        Plugin installed = installed(id);
+        if (installed == null || !current.equals(installed.version)) return false;
+        install(data, id, version, range, plugin -> {});
+        return true;
+    }
+
+    private Plugin install(byte[] data, String id, String version, String range,
+                           InstallStep beforeCommit) throws Exception {
         File staging = new File(root, ".staging");
         File previous = new File(staging, "previous");
         if (previous.exists()) throw new IOException("plugin staging contains an unrecovered backup");
@@ -145,11 +157,19 @@ public final class PluginRepository {
             Plugin staged = load(content);
             if (!Files.isPackageId(staged.id)) throw new IOException("invalid plugin ID");
             if (!staged.script.isFile()) throw new IOException("the ZIP has no " + staged.script.getName());
+            if (id != null) {
+                JSONObject dependencies = staged.manifest.optJSONObject("dependencies");
+                JSONObject api = dependencies == null ? null : dependencies.optJSONObject("sabicord.api");
+                if (staged.manifest.optInt("format") != 1 || !id.equals(staged.id) || !version.equals(staged.version)
+                        || api == null || !range.equals(api.optString("version"))) {
+                    throw new IOException("plugin manifest does not match the catalog");
+                }
+            }
             File target = new File(root, staged.id);
             return Files.replaceDirectory(content, target, previous, () -> {
                 Plugin installed = load(target);
                 beforeCommit.run(installed);
-                setEnabled(staged.id, true);
+                if (id == null) setEnabled(staged.id, true);
                 return installed;
             });
         } finally {

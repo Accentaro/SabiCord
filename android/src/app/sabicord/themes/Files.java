@@ -49,7 +49,7 @@ public final class Files {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buffer = new byte[1 << 16];
         for (int n; (n = in.read(buffer)) > 0; ) {
-            if (n > limit - out.size()) throw new IOException(kind + " is larger than " + (MAX_BYTES >> 20) + " MB");
+            if (n > limit - out.size()) throw new IOException(kind + " exceeds the size limit");
             out.write(buffer, 0, n);
         }
         return out.toByteArray();
@@ -57,8 +57,15 @@ public final class Files {
 
     /** Downloads {@code url}. Call off the main thread. */
     public static byte[] download(String url) throws IOException {
-        if (!url.startsWith("https://") && !url.startsWith("http://")) throw new IOException("not a web link: " + url);
-        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        return download(new URL(url), MAX_BYTES, false);
+    }
+
+    public static byte[] download(URL url, int limit, boolean httpsOnly) throws IOException {
+        if (!"https".equals(url.getProtocol()) && (httpsOnly || !"http".equals(url.getProtocol()))) {
+            throw new IOException("unsupported download protocol");
+        }
+        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+        if (httpsOnly) connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(15000);
         connection.setReadTimeout(30000);
         connection.setRequestProperty("User-Agent", "Sabicord");
@@ -66,7 +73,7 @@ public final class Files {
             int status = connection.getResponseCode();
             if (status / 100 != 2) throw new IOException("HTTP " + status + " for " + url);
             try (InputStream in = connection.getInputStream()) {
-                return read(in);
+                return read(in, limit, "download");
             }
         } finally {
             connection.disconnect();
