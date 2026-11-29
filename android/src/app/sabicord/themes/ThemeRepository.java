@@ -49,12 +49,12 @@ public final class ThemeRepository {
         ThemePackage plugin = fromPlugin(id);
         if (plugin != null) return plugin;
         File directory = new File(packages, id);
-        if (!id.matches("[a-zA-Z0-9._-]{1,100}") || !directory.isDirectory()) throw new IOException("no package " + id);
+        if (!ThemePackage.PACKAGE_ID.matcher(id).matches() || !directory.isDirectory()) throw new IOException("no package " + id);
         return load(directory);
     }
 
     public void remove(String id) {
-        if (id.matches("[a-zA-Z0-9._-]{1,100}")) Files.deleteTree(new File(packages, id));
+        if (ThemePackage.PACKAGE_ID.matcher(id).matches()) Files.deleteTree(new File(packages, id));
     }
 
     /** Installs {@code data} (ZIP or JSON) and returns the package. Call off the main thread. */

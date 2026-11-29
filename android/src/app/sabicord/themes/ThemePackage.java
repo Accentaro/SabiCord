@@ -17,6 +17,7 @@ import java.util.Map;
  */
 public final class ThemePackage {
     public static final int FORMAT = 1;
+    static final java.util.regex.Pattern PACKAGE_ID = java.util.regex.Pattern.compile("[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,99}");
 
     /** An entry in a group: a colour theme, an icon pack or a font pack. */
     public static final class Entry {
@@ -80,7 +81,7 @@ public final class ThemePackage {
     public static ThemePackage read(JSONObject manifest, File directory) throws JSONException {
         if (manifest.optInt("format", 0) != FORMAT) throw new JSONException("unsupported package format");
         String id = manifest.getString("id");
-        if (!id.matches("[a-zA-Z0-9._-]{1,100}")) throw new JSONException("bad package id: " + id);
+        if (!PACKAGE_ID.matcher(id).matches()) throw new JSONException("bad package id: " + id);
         JSONObject groupsJson = manifest.optJSONObject("groups");
         if (groupsJson == null) throw new JSONException("package has no groups");
         Map<String, Group> groups = new LinkedHashMap<>();
