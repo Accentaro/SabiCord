@@ -218,12 +218,15 @@ public final class Sabicord implements IXposedHookLoadPackage {
         Handler settingsMain = new Handler(Looper.getMainLooper());
         app.sabicord.settings.QuotePopup quotePopup = new app.sabicord.settings.QuotePopup(tree, props, () -> views, runtime, themes::active);
         runtime.setQuotePopup(quotePopup);
+        app.sabicord.settings.PluginPopups popups = new app.sabicord.settings.PluginPopups(runtime, themes::active, diagnostics);
+        runtime.setPopups(popups);
         expressionMotion = new ExpressionMotion(tree, events);
         ExpressionOverlay expressionOverlay = versionCode(param) == 357200 ? new ExpressionOverlay(tree) : null;
         surfaceMotion = new app.sabicord.motion.SurfaceMotion(tree);
         XposedHelpers.findAndHookMethod(android.app.Activity.class, "onPostResume", new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam call) {
                 android.app.Activity activity = (android.app.Activity) call.thisObject;
+                popups.bind(activity);
                 expressionMotion.bind(activity);
                 if (expressionOverlay != null) {
                     View decor = activity.getWindow().getDecorView();

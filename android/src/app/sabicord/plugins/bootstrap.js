@@ -99,6 +99,27 @@
 		const add = (selector, element) => registration('ui.rule', bind => ({
 			selector, action: 'add', data: serializeElement(element, bind),
 		}), 'ui.removeRule');
+		const showModal = (kind, { content, onDismiss, onConfirm, ...options }) => {
+			const owned = [];
+			const dismiss = register(id, () => {
+				for (const callback of owned) delete callbacks[callback];
+				onDismiss?.();
+			}, true);
+			try {
+				const confirm = onConfirm ? register(id, onConfirm, true) : undefined;
+				if (confirm !== undefined) owned.push(confirm);
+				call('ui.modal.open', {
+					...options, plugin: id, kind, dismiss,
+					content: content && serialize(id, content, owned),
+					confirm,
+				});
+			} catch (error) {
+				for (const callback of owned) delete callbacks[callback];
+				delete callbacks[dismiss];
+				throw error;
+			}
+			return () => call('ui.modal.close', { plugin: id, dismiss });
+		};
 		return {
 			info: info(id),
 			cleanup: fn => entry.cleanups.push(fn),
@@ -153,6 +174,8 @@
 				openSettings: () => call('navigation.open', { target: 'settings' }) === true,
 			},
 			ui: {
+				showSheet: options => showModal('sheet', options),
+				confirm: options => showModal('confirm', options),
                 quoteEnable: () => call('quote.enable', { plugin: id }),
                 quoteOpen: (settings, callback) => call('quote.open', { plugin: id, settings, callback: register(id, callback, true) }),
 				excludeRulesWhile: semantic => registration('ui.excludeRulesWhile', { semantic }, 'ui.removeRule'),
@@ -205,20 +228,20 @@
 	};
 
 	/** A settings page as plain JSON: the handlers become callback numbers Java calls back through `callback`. */
-	const serialize = (id, node) => {
-		if (Array.isArray(node)) return node.map(child => serialize(id, child));
+	const serialize = (id, node, scope = pageCallbacks[id] ??= []) => {
+		if (Array.isArray(node)) return node.map(child => serialize(id, child, scope));
 		if (node === null || typeof node !== 'object') return node;
 		const props = {};
 		for (const [key, value] of Object.entries(node.props)) {
 			if (typeof value === 'function') {
 				const callback = register(id, value);
-				(pageCallbacks[id] ??= []).push(callback);
+				scope.push(callback);
 				props[key] = { $cb: callback };
 			} else {
-				props[key] = value && typeof value === 'object' && typeof value.$ === 'string' ? serialize(id, value) : value;
+				props[key] = value && typeof value === 'object' && typeof value.$ === 'string' ? serialize(id, value, scope) : value;
 			}
 		}
-		return { $: node.$, props, children: node.children.map(child => serialize(id, child)) };
+		return { $: node.$, props, children: node.children.map(child => serialize(id, child, scope)) };
 	};
 
 	/** Valenced's themes API, recording into `groups`. */

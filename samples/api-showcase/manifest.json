@@ -1,0 +1,9 @@
+{
+	"format": 1,
+	"id": "dev.sabicord.api-showcase",
+	"name": "Sabicord API Showcase",
+	"version": "1.0.0",
+	"description": "Interactive examples of Sabicord's plugin UI API.",
+	"dependencies": { "sabicord.api": { "version": ">=2 <3" } },
+	"dist": { "script": "index.js" }
+}

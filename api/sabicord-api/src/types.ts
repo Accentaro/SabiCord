@@ -253,6 +253,10 @@ export interface Host {
 	toast(message: string): void
 	clipboard: { readText(): string | null; writeText(text: string): void }
 	ui: {
+		/** Opens a plugin-owned sheet. The returned function dismisses it. */
+		showSheet(options: { title: string; content: Element; onDismiss?(): void }): () => void
+		/** Asks for confirmation using an Android dialog. Cancel and Back dismiss it. */
+		confirm(options: { title: string; message: string; confirmLabel?: string; onConfirm(): void; onDismiss?(): void }): () => void
 		/** Suspend this pluginâ€™s presentation rules while the native scene marker is mounted. */
 		excludeRulesWhile?(semantic: string): () => void
 		/** Reports changes to Discord user avatars under the selected semantic anchors. */

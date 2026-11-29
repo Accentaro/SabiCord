@@ -31,6 +31,21 @@ export interface TextProps {
 	align?: 'start' | 'center'
 	children?: Node
 }
+export interface TextInputProps {
+	label: string
+	value: string
+	placeholder?: string
+	maxLength?: number
+	onSubmit(value: string): void
+	children?: never
+}
+export interface ChoiceControlProps {
+	label: string
+	checked: boolean
+	disabled?: boolean
+	onValueChange(value: boolean): void
+	children?: never
+}
 export interface GroupProps {
 	title?: string
 	description?: string
@@ -140,6 +155,11 @@ function nativeControl(
 
 /** The page: its children are stacked with space between, and it scrolls. */
 export const Page = element<PageProps>('Page')
+/** An inline editor. Commit the draft with the keyboard's Done action. */
+export const TextInput = element<TextInputProps>('TextInput')
+export const SearchInput = element<TextInputProps>('SearchInput')
+export const Checkbox = element<ChoiceControlProps>('Checkbox')
+export const Radio = element<ChoiceControlProps>('Radio')
 export const Text = element<TextProps>('Text', false, (props, children) => ({
 	type: 'text',
 	props: { text: children.map(String).join(''), fontSize: props.variant?.startsWith('text-md') ? 16 : 13 },
@@ -196,4 +216,4 @@ export const Avatar = element<ImageProps>('Avatar', false, ({ uri, width, height
 }))
 
 /** The same components under Valenced's `Design` name, so settings pages port with their imports changed. */
-export const Design = { Text, TableRowGroup, TableRow, TableSwitchRow, TableRadioGroup, TableRadioRow, TableSliderRow }
+export const Design = { Text, TextInput, SearchInput, Checkbox, Radio, TableRowGroup, TableRow, TableSwitchRow, TableRadioGroup, TableRadioRow, TableSliderRow }

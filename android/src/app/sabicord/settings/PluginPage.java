@@ -4,11 +4,17 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.view.Gravity;
 import android.view.DragEvent;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.widget.CheckBox;
+import android.widget.CompoundButton;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
@@ -181,11 +187,56 @@ final class PluginPage {
             case "TableReorderRow": return reorderRow(props);
             case "TableRow": return tableRow(props);
             case "TableTextRow": return textRow(props);
+            case "TextInput": return textInput(props, EditorInfo.IME_ACTION_DONE);
+            case "SearchInput": return textInput(props, EditorInfo.IME_ACTION_SEARCH);
+            case "Checkbox": return choiceControl(props, new CheckBox(ui.activity));
+            case "Radio": return choiceControl(props, new RadioButton(ui.activity));
             case "TableSwitchRow": return switchRow(props);
             case "TableRadioRow": return radio == null ? null : radioRow(props, radio);
             case "TableSliderRow": return sliderRow(props);
             default: return null;
         }
+    }
+
+    private View textInput(JSONObject props, int actionId) {
+        EditText input = new EditText(ui.activity);
+        input.setSingleLine(true);
+        input.setContentDescription(props.optString("label"));
+        input.setHint(props.optString("placeholder", props.optString("label")));
+        input.setTextColor(ui.text);
+        input.setHintTextColor(ui.muted);
+        input.setTypeface(ui.regular);
+        input.setTextSize(16);
+        input.setBackground(ui.outlined(ui.card, ui.border | 0xff000000, 10));
+        input.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
+        if (props.has("maxLength")) input.setFilters(new android.text.InputFilter[] {
+                new android.text.InputFilter.LengthFilter(Math.max(0, props.optInt("maxLength")))
+        });
+        input.setText(props.optString("value"));
+        input.setImeOptions(actionId);
+        JSONObject submit = props.optJSONObject("onSubmit");
+        if (submit == null) return input;
+        input.setOnEditorActionListener((view, action, event) -> {
+            if (action != actionId && (event == null || event.getKeyCode() != KeyEvent.KEYCODE_ENTER)) return false;
+            if (event != null && event.getAction() != KeyEvent.ACTION_UP) return true;
+            handler.call(submit.optInt("$cb"), json(view.getText().toString()));
+            return false;
+        });
+        return input;
+    }
+
+    private View choiceControl(JSONObject props, CompoundButton button) {
+        button.setText(props.optString("label"));
+        button.setTextColor(ui.text);
+        button.setTypeface(ui.regular);
+        button.setTextSize(16);
+        button.setButtonTintList(new android.content.res.ColorStateList(
+                new int[][] {{android.R.attr.state_checked}, {}}, new int[] {ui.brand, ui.muted}));
+        button.setChecked(props.optBoolean("checked"));
+        button.setEnabled(!props.optBoolean("disabled"));
+        int callback = props.optJSONObject("onValueChange").optInt("$cb");
+        button.setOnCheckedChangeListener((view, checked) -> handler.call(callback, String.valueOf(checked)));
+        return button;
     }
 
     /** The row's frame: icon, label and sub-label; the caller adds what goes at the right. */

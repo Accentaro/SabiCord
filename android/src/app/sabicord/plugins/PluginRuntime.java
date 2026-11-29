@@ -68,6 +68,7 @@ public final class PluginRuntime {
     private volatile Pickers pickers;
     private volatile BiConsumer<PluginRepository.Plugin, Integer> settingsOpener;
     private volatile Consumer<String> settingsCloser;
+    private app.sabicord.settings.PluginPopups popups;
     private volatile int messageHooks;
 
     public PluginRuntime(PluginRepository repository, File storeRoot, Diagnostics diagnostics) {
@@ -124,6 +125,8 @@ public final class PluginRuntime {
         settingsOpener = opener;
         settingsCloser = closer;
     }
+
+    public void setPopups(app.sabicord.settings.PluginPopups popups) { this.popups = popups; }
 
     public void setUi(NodeTree tree, PropTable props, Rules rules, Events events, Decorate decorate, long versionCode) {
         this.tree = tree;
@@ -283,6 +286,7 @@ public final class PluginRuntime {
         if ("dev.benjii.quoter".equals(id)) { quoteEnabled = false; if (quotePopup != null) quotePopup.close(); }
         Consumer<String> closer = settingsCloser;
         if (closer != null) closer.accept(id);
+        if (popups != null) popups.close(id, 0);
         try {
             engine.eval("__sabicord.stop(" + JSONObject.quote(id) + ")", id, START_TIMEOUT_MS);
         } finally {
@@ -515,6 +519,13 @@ public final class PluginRuntime {
             }
             case "ui.emit":
                 return Boolean.toString(events.emit(new TreeSelector(args.opt("selector")), args.getString("event")));
+            case "ui.modal.open":
+                if (plugin == null || popups == null) throw new IllegalStateException("plugin presentation unavailable");
+                popups.open(plugin.id, args);
+                return null;
+            case "ui.modal.close":
+                if (plugin != null && popups != null) popups.close(plugin.id, args.getInt("dismiss"));
+                return null;
             case "ui.openSettings": {
                 BiConsumer<PluginRepository.Plugin, Integer> opener = settingsOpener;
                 if (opener == null || plugin == null) return "false";
