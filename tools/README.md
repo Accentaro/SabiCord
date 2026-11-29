@@ -13,6 +13,10 @@
 | `generate/capture-surfaces.mjs --check` | Checks every surface and slot against the running app. Visit a server or DM chat, then open Discord Settings before running it. |
 | `new-plugin.mjs <folder> <id> <name>` | Creates a manifest and TypeScript entry point in a new folder. |
 
+Set `SABICORD_UPDATE_SITE` to the HTTPS release directory to prefill its
+`index.json` and `core.json` in the update settings. Core updates are available
+in loaders built with `SABICORD_CORE_PUBLIC_KEY`.
+
 ## Developer bridge
 
 The bridge starts if Phoenix can read `files/sabicord/dev-bridge.key`. From Git Bash with `adb` on your PATH, place

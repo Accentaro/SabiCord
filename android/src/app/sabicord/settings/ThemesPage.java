@@ -33,6 +33,7 @@ import app.sabicord.motion.Motion;
 
 import app.sabicord.Diagnostics;
 import app.sabicord.HostedCatalog;
+import app.sabicord.ReleaseChannels;
 import app.sabicord.plugins.Avatars;
 import app.sabicord.plugins.CoreUpdates;
 import app.sabicord.plugins.DeepLink;
@@ -741,20 +742,20 @@ public final class ThemesPage {
         ui.sheetRow(rows, "ic_mana_browser_link", "Import from a link",
                 "A link to a theme package or a theme JSON.", ui.strong, () -> {
                     sheet.dismiss();
-                    linkSheet("Import from a link", "https://...", "Import",
+                    linkSheet("Import from a link", "https://...", "", "Import",
                             link -> background(() -> installAny(Files.download(link))));
                 });
         ui.sheetRow(rows, "ic_mana_browser_link", "Update from a catalog",
                 "Update installed plugins and themes from a trusted catalog.", ui.strong, () -> {
                     sheet.dismiss();
-                    linkSheet("Update from a catalog", "https://…/index.json", "Check for updates",
+                    linkSheet("Update from a catalog", "https://…/index.json", ReleaseChannels.ADDON_CATALOG, "Check for updates",
                             link -> changePlugin("Checking the add-on catalog…", () -> updateAddOns(link)));
                 });
         if (coreUpdates.enabled()) {
             ui.sheetRow(rows, "ic_mana_cloud_upload", "Update Sabicord core",
                     "Stage a signed bundle for the next launch.", ui.strong, () -> {
                         sheet.dismiss();
-                        linkSheet("Update Sabicord core", "https://…/core.json", "Check for update",
+                        linkSheet("Update Sabicord core", "https://…/core.json", ReleaseChannels.CORE_MANIFEST, "Check for update",
                                 link -> changePlugin("Checking the core update…", () -> {
                                     long version = coreUpdates.stage(link);
                                     changed = true;
@@ -784,7 +785,8 @@ public final class ThemesPage {
         sheet.show();
     }
 
-    private void linkSheet(String title, String hint, String actionLabel, java.util.function.Consumer<String> submit) {
+    private void linkSheet(String title, String hint, String defaultUrl, String actionLabel,
+                           java.util.function.Consumer<String> submit) {
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
         EditText input = new EditText(activity);
@@ -796,8 +798,12 @@ public final class ThemesPage {
         if (ui.regular != null) input.setTypeface(ui.regular);
         input.setBackground(ui.outlined(ui.card, ui.border | 0xff000000, 10));
         input.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
-        String clip = clipboard();
-        if (clip != null && clip.startsWith("http")) input.setText(clip);
+        if (!defaultUrl.isEmpty()) {
+            input.setText(defaultUrl);
+        } else {
+            String clip = clipboard();
+            if (clip != null && clip.startsWith("http")) input.setText(clip);
+        }
         body.addView(input, ui.fill(0));
         TextView button = ui.text(actionLabel, 16, ui.bold, ui.onBrand);
         button.setGravity(Gravity.CENTER);
