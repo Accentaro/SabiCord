@@ -23,6 +23,7 @@ import android.view.WindowManager;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
 import app.sabicord.bridge.DrawableAliases;
@@ -166,6 +167,16 @@ final class Ui {
         toggle.setThumbTintList(new ColorStateList(new int[][] {{android.R.attr.state_checked}, {}}, new int[] {onBrand, muted}));
         toggle.setTrackTintList(new ColorStateList(new int[][] {{android.R.attr.state_checked}, {}}, new int[] {brand, border | 0xff000000}));
         return toggle;
+    }
+
+    SeekBar slider(int max, int progress) {
+        SeekBar slider = new SeekBar(activity);
+        slider.setMax(max);
+        slider.setProgress(progress);
+        ColorStateList tint = ColorStateList.valueOf(brand);
+        slider.setProgressTintList(tint);
+        slider.setThumbTintList(tint);
+        return slider;
     }
 
     /** A radio ring: an outline, filled with a dot when selected. */

@@ -336,11 +336,7 @@ final class PluginPage {
         row.setPadding(ui.dp(16), ui.dp(12), ui.dp(14), ui.dp(8));
         row.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        SeekBar bar = new SeekBar(ui.activity);
-        bar.setMax(steps);
-        bar.setProgress((int) Math.round((props.optDouble("value", min) - min) / step));
-        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(ui.brand));
-        bar.setThumbTintList(android.content.res.ColorStateList.valueOf(ui.brand));
+        SeekBar bar = ui.slider(steps, (int) Math.round((props.optDouble("value", min) - min) / step));
         bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(ui.border | 0xff000000));
         readout.setText(display(min + bar.getProgress() * step, percent, unit));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {

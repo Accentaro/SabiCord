@@ -70,11 +70,7 @@ final class PluginPickers implements Pickers {
             LinearLayout row = new LinearLayout(ui.activity);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.addView(ui.text(names[channel], 14, ui.medium, ui.muted), new LinearLayout.LayoutParams(ui.dp(20), ViewGroup.LayoutParams.WRAP_CONTENT));
-            SeekBar bar = new SeekBar(ui.activity);
-            bar.setMax(255);
-            bar.setProgress(rgb[channel]);
-            bar.setProgressTintList(android.content.res.ColorStateList.valueOf(ui.brand));
-            bar.setThumbTintList(android.content.res.ColorStateList.valueOf(ui.brand));
+            SeekBar bar = ui.slider(255, rgb[channel]);
             bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override
                 public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
