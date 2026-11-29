@@ -222,6 +222,7 @@ public final class PluginRuntime {
                     if (groups != null) packages.add(packageOf(plugin, new JSONObject(groups)));
                 } catch (Throwable error) {
                     diagnostics.error("plugin " + plugin.id + " failed to load", error);
+                    discardFailedPlugin(plugin.id);
                 }
             }
             diagnostics.info("plugins: " + running.size() + " loaded, " + packages.size() + " with themes, in "
@@ -282,12 +283,23 @@ public final class PluginRuntime {
         if ("dev.benjii.quoter".equals(id)) { quoteEnabled = false; if (quotePopup != null) quotePopup.close(); }
         Consumer<String> closer = settingsCloser;
         if (closer != null) closer.accept(id);
-        engine.eval("__sabicord.stop(" + JSONObject.quote(id) + ")", id, START_TIMEOUT_MS);
-        classicTyping.values().removeIf(id::equals);
-        if (gifProviders != null) gifProviders.disable(id);
-        running.removeIf(plugin -> plugin.id.equals(id));
-        packages.removeIf(pack -> pack.id.equals(id));
-        missingSelectors.remove(id);
+        try {
+            engine.eval("__sabicord.stop(" + JSONObject.quote(id) + ")", id, START_TIMEOUT_MS);
+        } finally {
+            classicTyping.values().removeIf(id::equals);
+            if (gifProviders != null) gifProviders.disable(id);
+            running.removeIf(plugin -> plugin.id.equals(id));
+            packages.removeIf(pack -> pack.id.equals(id));
+            missingSelectors.remove(id);
+        }
+    }
+
+    private void discardFailedPlugin(String id) {
+        try {
+            unload(id);
+        } catch (RuntimeException error) {
+            diagnostics.error("plugin " + id + " failed to clean up", error);
+        }
     }
 
     private void loadDefinition(PluginRepository.Plugin plugin) {

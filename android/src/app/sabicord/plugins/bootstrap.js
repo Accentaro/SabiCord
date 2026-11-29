@@ -21,7 +21,7 @@
 	globalThis.plugin = definition => definition;
 
 	/** Plugin id to { definition, cleanups }. */
-	const loaded = {};
+	const loaded = Object.create(null);
 	let rawPalette;
 	/** Message hooks, in registration order: { id, handler }. */
 	const beforeSend = [];
@@ -30,7 +30,7 @@
 	/** Callbacks Java calls by number (buttons, settings handlers, pickers): { id (plugin), fn, once }. */
 	const callbacks = {};
 	/** The callbacks of each plugin's last settings page; the next render replaces them. */
-	const pageCallbacks = {};
+	const pageCallbacks = Object.create(null);
 	let nextCallback = 1;
 
 	const register = (id, fn, once) => {
@@ -234,12 +234,16 @@
 		/** Evaluates a plugin's script and keeps its definition. */
 		load(id) {
 			loaded[id] = { definition: null, cleanups: [] };
-			globalThis.__sabicordPlugin = hostApi(id);
-			const exports = (0, eval)(call('plugin.code', { plugin: id }));
-			const definition = exports && (exports.default ?? exports);
-			if (!definition || typeof definition !== 'object') throw new Error('the script does not export a plugin definition');
-			loaded[id].definition = definition;
-			return true;
+			try {
+				globalThis.__sabicordPlugin = hostApi(id);
+				const exports = (0, eval)(call('plugin.code', { plugin: id }));
+				const definition = exports && (exports.default ?? exports);
+				if (!definition || typeof definition !== 'object') throw new Error('the script does not export a plugin definition');
+				loaded[id].definition = definition;
+				return true;
+			} finally {
+				delete globalThis.__sabicordPlugin;
+			}
 		},
 
 		/**
