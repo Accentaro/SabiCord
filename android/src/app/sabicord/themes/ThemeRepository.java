@@ -67,9 +67,8 @@ public final class ThemeRepository {
             downloadBackgrounds(staged);
             synchronized (this) {
                 File target = new File(packages, staged.id);
-                Files.deleteTree(target);
-                if (!content.renameTo(target)) throw new IOException("cannot install " + staged.id);
-                return load(target);
+                File previous = new File(packages, staging.getName() + ".previous");
+                return Files.replaceDirectory(content, target, previous, () -> load(target));
             }
         } finally {
             Files.deleteTree(staging);

@@ -141,31 +141,21 @@ public final class PluginRepository {
         Files.deleteTree(staging);
         File extract = new File(staging, "extract");
         if (!extract.mkdirs()) throw new IOException("cannot create plugin staging folder");
-        boolean keepBackup = false;
         try {
             File content = Files.unzip(data, extract);
             Plugin staged = load(content);
             if (!PLUGIN_ID.matcher(staged.id).matches()) throw new IOException("invalid plugin ID");
             if (!staged.script.isFile()) throw new IOException("the ZIP has no " + staged.script.getName());
             File target = new File(root, staged.id);
-            if (target.exists() && !target.renameTo(previous)) throw new IOException("cannot stage the existing plugin");
-            try {
-                if (!content.renameTo(target)) throw new IOException("cannot install " + staged.id);
+            return Files.replaceDirectory(content, target, previous, () -> {
                 Plugin installed = load(target);
                 beforeCommit.run(installed);
                 setEnabled(staged.id, true);
                 return installed;
-            } catch (Exception error) {
-                Files.deleteTree(target);
-                if (previous.exists() && !previous.renameTo(target)) {
-                    keepBackup = true;
-                    throw new IOException("cannot restore plugin from " + previous.getName(), error);
-                }
-                throw error;
-            }
+            });
         } finally {
             // Keep the backup if the filesystem could not restore the previous directory.
-            if (!keepBackup) Files.deleteTree(staging);
+            if (!previous.exists()) Files.deleteTree(staging);
         }
     }
 

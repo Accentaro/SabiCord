@@ -96,4 +96,24 @@ public final class Files {
         if (children != null) for (File child : children) deleteTree(child);
         if (file.exists() && !file.delete()) file.deleteOnExit();
     }
+
+    /** Replaces an installed package, keeping its backup if restoration fails. */
+    public static <T> T replaceDirectory(File source, File target, File backup,
+                                         java.util.concurrent.Callable<T> finish) throws Exception {
+        String id = target.getName();
+        if (target.exists() && !target.renameTo(backup)) throw new IOException("cannot stage " + id);
+        T installed;
+        try {
+            if (!source.renameTo(target)) throw new IOException("cannot install " + id);
+            installed = finish.call();
+        } catch (Exception error) {
+            deleteTree(target);
+            if (backup.exists() && !backup.renameTo(target)) {
+                throw new IOException("cannot restore " + id + " from " + backup.getName(), error);
+            }
+            throw error;
+        }
+        deleteTree(backup);
+        return installed;
+    }
 }
