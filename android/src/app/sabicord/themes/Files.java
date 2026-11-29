@@ -45,7 +45,7 @@ public final class Files {
         return read(in, MAX_BYTES, "file");
     }
 
-    private static byte[] read(InputStream in, int limit, String kind) throws IOException {
+    public static byte[] read(InputStream in, int limit, String kind) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buffer = new byte[1 << 16];
         for (int n; (n = in.read(buffer)) > 0; ) {

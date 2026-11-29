@@ -34,6 +34,7 @@ import app.sabicord.motion.Motion;
 import app.sabicord.Diagnostics;
 import app.sabicord.HostedCatalog;
 import app.sabicord.plugins.Avatars;
+import app.sabicord.plugins.CoreUpdates;
 import app.sabicord.plugins.DeepLink;
 import app.sabicord.plugins.PluginRepository;
 import app.sabicord.plugins.PluginRuntime;
@@ -69,6 +70,7 @@ public final class ThemesPage {
     private final Avatars avatars;
     private final PluginRuntime runtime;
     private final long phoenixBuild;
+    private final CoreUpdates coreUpdates;
     private boolean pluginChanging;
     private final Diagnostics diagnostics;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -87,13 +89,14 @@ public final class ThemesPage {
     private Object backCallback;
 
     public ThemesPage(Themes themes, PluginRepository plugins, PluginRuntime runtime, Avatars avatars,
-                      Diagnostics diagnostics, long phoenixBuild) {
+                      Diagnostics diagnostics, long phoenixBuild, CoreUpdates coreUpdates) {
         this.avatars = avatars;
         this.themes = themes;
         this.plugins = plugins;
         this.runtime = runtime;
         this.diagnostics = diagnostics;
         this.phoenixBuild = phoenixBuild;
+        this.coreUpdates = coreUpdates;
     }
 
     /** Opens a row's page from a view inside Discord's activity. */
@@ -738,13 +741,27 @@ public final class ThemesPage {
         ui.sheetRow(rows, "ic_mana_browser_link", "Import from a link",
                 "A link to a theme package or a theme JSON.", ui.strong, () -> {
                     sheet.dismiss();
-                    linkSheet(false);
+                    linkSheet("Import from a link", "https://...", "Import",
+                            link -> background(() -> installAny(Files.download(link))));
                 });
         ui.sheetRow(rows, "ic_mana_browser_link", "Update from a catalog",
                 "Update installed plugins and themes from a trusted catalog.", ui.strong, () -> {
                     sheet.dismiss();
-                    linkSheet(true);
+                    linkSheet("Update from a catalog", "https://…/index.json", "Check for updates",
+                            link -> changePlugin("Checking the add-on catalog…", () -> updateAddOns(link)));
                 });
+        if (coreUpdates.enabled()) {
+            ui.sheetRow(rows, "ic_mana_cloud_upload", "Update Sabicord core",
+                    "Stage a signed bundle for the next launch.", ui.strong, () -> {
+                        sheet.dismiss();
+                        linkSheet("Update Sabicord core", "https://…/core.json", "Check for update",
+                                link -> changePlugin("Checking the core update…", () -> {
+                                    long version = coreUpdates.stage(link);
+                                    changed = true;
+                                    return "Staged core bundle " + version + ". Restart to apply.";
+                                }));
+                    });
+        }
         String clip = clipboard();
         boolean hasJson = clip != null && clip.startsWith("{");
         ui.sheetRow(rows, "ic_mana_angle_brackets", "Paste theme JSON",
@@ -767,11 +784,11 @@ public final class ThemesPage {
         sheet.show();
     }
 
-    private void linkSheet(boolean catalog) {
+    private void linkSheet(String title, String hint, String actionLabel, java.util.function.Consumer<String> submit) {
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
         EditText input = new EditText(activity);
-        input.setHint(catalog ? "https://…/index.json" : "https://...");
+        input.setHint(hint);
         input.setHintTextColor(ui.muted);
         input.setTextColor(ui.strong);
         input.setSingleLine(true);
@@ -782,19 +799,18 @@ public final class ThemesPage {
         String clip = clipboard();
         if (clip != null && clip.startsWith("http")) input.setText(clip);
         body.addView(input, ui.fill(0));
-        TextView button = ui.text(catalog ? "Check for updates" : "Import", 16, ui.bold, ui.onBrand);
+        TextView button = ui.text(actionLabel, 16, ui.bold, ui.onBrand);
         button.setGravity(Gravity.CENTER);
         button.setPadding(0, ui.dp(12), 0, ui.dp(12));
         button.setBackground(ui.rounded(ui.brand, 10));
         button.setClipToOutline(true);
         body.addView(button, ui.fill(12));
-        Dialog sheet = ui.sheet(catalog ? "Update from a catalog" : "Import from a link", body);
+        Dialog sheet = ui.sheet(title, body);
         ui.pressable(button, () -> {
             String link = input.getText().toString().trim();
             if (link.isEmpty()) return;
             sheet.dismiss();
-            if (catalog) changePlugin("Checking the add-on catalog…", () -> updateAddOns(link));
-            else background(() -> installAny(Files.download(link)));
+            submit.accept(link);
         });
         sheet.show();
     }

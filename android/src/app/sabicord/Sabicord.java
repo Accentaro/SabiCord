@@ -16,6 +16,7 @@ import app.sabicord.bridge.StaffFlag;
 import app.sabicord.bridge.StructureLog;
 import app.sabicord.bridge.YouBarOutline;
 import app.sabicord.plugins.DevBridge;
+import app.sabicord.plugins.CoreUpdates;
 import app.sabicord.plugins.Decorate;
 import app.sabicord.plugins.Events;
 import app.sabicord.packs.EmojiOverrides;
@@ -105,7 +106,8 @@ public final class Sabicord implements IXposedHookLoadPackage {
         PluginRepository plugins = new PluginRepository(new File(root, "plugins"));
         BundledPackages.install(root, plugins, diagnostics);
         Perf.lap(diagnostics, "stores");
-        PluginRuntime runtime = new PluginRuntime(plugins, new File(root.getParentFile(), "store"), diagnostics);
+        CoreUpdates coreUpdates = new CoreUpdates(new File(root, "core"), versionCode(param));
+        PluginRuntime runtime = new PluginRuntime(plugins, new File(root.getParentFile(), "store"), diagnostics, coreUpdates);
         runtime.setUi(tree, props, rules, events, decorate, versionCode(param));
         try {
             if (!Perf.skip("plugins")) runtime.boot(devBridge);
@@ -214,7 +216,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
         Perf.lap(diagnostics, "plugin start");
         app.sabicord.plugins.Avatars avatars = new app.sabicord.plugins.Avatars(props, new File(root, "cache/avatars.json"), diagnostics);
         for (PluginRepository.Plugin plugin : plugins.list(new java.util.ArrayList<>())) avatars.want(plugin.people);
-        ThemesPage page = new ThemesPage(themes, plugins, runtime, avatars, diagnostics, versionCode(param));
+        ThemesPage page = new ThemesPage(themes, plugins, runtime, avatars, diagnostics, versionCode(param), coreUpdates);
         Handler settingsMain = new Handler(Looper.getMainLooper());
         app.sabicord.settings.QuotePopup quotePopup = new app.sabicord.settings.QuotePopup(tree, props, () -> views, runtime, themes::active);
         runtime.setQuotePopup(quotePopup);

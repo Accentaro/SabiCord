@@ -40,6 +40,7 @@ public final class PluginRuntime {
     private static final int START_TIMEOUT_MS = 1500;
 
     private final PluginRepository repository;
+    private final CoreUpdates coreUpdates;
     private PluginRepository.Plugin loading;
     private final Diagnostics diagnostics;
     private final ExecutorService thread = Executors.newSingleThreadExecutor(task -> new Thread(task, "sabicord-plugins"));
@@ -72,10 +73,11 @@ public final class PluginRuntime {
     private app.sabicord.settings.PluginPopups popups;
     private volatile int messageHooks;
 
-    public PluginRuntime(PluginRepository repository, File storeRoot, Diagnostics diagnostics) {
+    public PluginRuntime(PluginRepository repository, File storeRoot, Diagnostics diagnostics, CoreUpdates coreUpdates) {
         this.repository = repository;
         stores = new CachedStores(storeRoot);
         this.diagnostics = diagnostics;
+        this.coreUpdates = coreUpdates;
         feeds = new TextFeeds(id -> callback(id, null, null), diagnostics);
     }
 
@@ -210,14 +212,14 @@ public final class PluginRuntime {
         List<String> errors = new ArrayList<>();
         for (PluginRepository.Plugin plugin : repository.list(errors)) if (repository.isEnabled(plugin.id)) enabled.add(plugin);
         for (String error : errors) diagnostics.error("plugin unreadable: " + error, new IllegalStateException(error));
-        if (enabled.isEmpty() && !development) return;
+        boolean hosted = coreUpdates.hasLocalBundle();
+        if (enabled.isEmpty() && !development && !hosted) return;
         // On the caller's thread: during startup it holds the class loader lock that loading a library needs, so
         // loading from the plugin thread while this thread waits for it deadlocks.
         JsEngine.load();
         long began = System.currentTimeMillis();
         run(() -> {
-            engine = new JsEngine(this::host);
-            engine.eval(Bootstrap.SOURCE, "bootstrap.js", LOAD_TIMEOUT_MS);
+            engine = coreUpdates.boot(Bootstrap.SOURCE, this::startCore, diagnostics::error);
             for (PluginRepository.Plugin plugin : enabled) {
                 try {
                     loadDefinition(plugin);
@@ -232,7 +234,28 @@ public final class PluginRuntime {
             diagnostics.info("plugins: " + running.size() + " loaded, " + packages.size() + " with themes, in "
                     + (System.currentTimeMillis() - began) + " ms");
             return null;
-        }, LOAD_TIMEOUT_MS * (enabled.size() + 1));
+        }, LOAD_TIMEOUT_MS * (enabled.size() + (hosted ? 4 : 1)));
+    }
+
+    private JsEngine startCore(String source, String filename) {
+        boolean[] ready = {false};
+        JsEngine candidate = new JsEngine((name, data) -> {
+            if (!ready[0]) throw new IllegalStateException("bootstrap cannot call the host before it is ready");
+            return host(name, data);
+        });
+        try {
+            candidate.eval(source, filename, LOAD_TIMEOUT_MS);
+            String valid = candidate.eval("['load','preInit','start','stop','hooks','runDeferred','callback',"
+                    + "'beforeSend','gifPick','hasSettings','settings'].every(name => typeof globalThis.__sabicord?.[name] === 'function')",
+                    filename, HOOK_TIMEOUT_MS);
+            if (!"true".equals(valid)) throw new IllegalStateException("QuickJS bundle does not provide the loader API");
+            ready[0] = true;
+            if (!filename.equals("bootstrap.js")) diagnostics.info("core bundle loaded: " + filename);
+            return candidate;
+        } catch (RuntimeException | Error error) {
+            candidate.close();
+            throw error;
+        }
     }
 
     public boolean canReload(PluginRepository.Plugin plugin) { return engine != null && rules != null && plugin.sabicord; }
