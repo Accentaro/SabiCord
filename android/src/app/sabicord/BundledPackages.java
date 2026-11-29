@@ -21,10 +21,12 @@ final class BundledPackages {
         try (ZipInputStream zip = new ZipInputStream(bundle)) {
             for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
                 String name = entry.getName();
-                if (!name.matches("(plugins|themes)/[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,99}\\.zip")) continue;
                 int slash = name.indexOf('/');
+                if (slash < 0 || !name.endsWith(".zip")) continue;
                 String kind = name.substring(0, slash);
+                if (!kind.equals("plugins") && !kind.equals("themes")) continue;
                 String id = name.substring(slash + 1, name.length() - 4);
+                if (!Files.isPackageId(id)) continue;
                 File done = new File(root, "bundled/" + kind + "/" + id);
                 if (done.isFile()) continue;
                 try {

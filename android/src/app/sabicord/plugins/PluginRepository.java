@@ -21,7 +21,6 @@ import app.sabicord.themes.ThemePackage;
  * plugins are on is kept in {@code state.json}; a newly installed plugin is on.
  */
 public final class PluginRepository {
-    private static final Pattern PLUGIN_ID = Pattern.compile("[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,99}");
     /** A plugin's developer or contributor, from a manifest's {@code "Name <discord user id>"}. */
     public static final class Person {
         private static final Pattern ENTRY = Pattern.compile("^(.*?)\\s*<(\\d+)>");
@@ -144,7 +143,7 @@ public final class PluginRepository {
         try {
             File content = Files.unzip(data, extract);
             Plugin staged = load(content);
-            if (!PLUGIN_ID.matcher(staged.id).matches()) throw new IOException("invalid plugin ID");
+            if (!Files.isPackageId(staged.id)) throw new IOException("invalid plugin ID");
             if (!staged.script.isFile()) throw new IOException("the ZIP has no " + staged.script.getName());
             File target = new File(root, staged.id);
             return Files.replaceDirectory(content, target, previous, () -> {
@@ -160,7 +159,7 @@ public final class PluginRepository {
     }
 
     public synchronized void remove(String id) throws Exception {
-        if (!PLUGIN_ID.matcher(id).matches()) return;
+        if (!Files.isPackageId(id)) return;
         Files.deleteTree(new File(root, id));
         Files.deleteTree(storageFile(id));
         Files.deleteTree(dataDirectory(id));
@@ -188,7 +187,7 @@ public final class PluginRepository {
     }
 
     synchronized Plugin installed(String id) throws Exception {
-        if (!PLUGIN_ID.matcher(id).matches()) throw new IllegalArgumentException("invalid plugin ID");
+        if (!Files.isPackageId(id)) throw new IllegalArgumentException("invalid plugin ID");
         File directory = new File(root, id);
         return directory.isDirectory() ? load(directory) : null;
     }

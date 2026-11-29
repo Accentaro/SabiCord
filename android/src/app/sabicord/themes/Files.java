@@ -9,13 +9,17 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Pattern;
 
 /** Small file and download helpers for theme packages. */
 public final class Files {
     /** Larger inputs are refused: a theme package is a manifest, JSON and a few images. */
     public static final int MAX_BYTES = 32 << 20;
+    private static final Pattern PACKAGE_ID = Pattern.compile("[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,99}");
 
     private Files() {}
+
+    public static boolean isPackageId(String id) { return PACKAGE_ID.matcher(id).matches(); }
 
     public static String readText(File file) throws IOException {
         return new String(readBytes(file), StandardCharsets.UTF_8);
