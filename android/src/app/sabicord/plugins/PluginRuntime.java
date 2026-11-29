@@ -583,6 +583,7 @@ public final class PluginRuntime {
     }
 
     private PluginRepository.Plugin find(String id) {
+        if (id.isEmpty()) return null;
         if (loading != null && loading.id.equals(id)) return loading;
         for (PluginRepository.Plugin plugin : running) if (plugin.id.equals(id)) return plugin;
         for (PluginRepository.Plugin plugin : repository.list(new ArrayList<>())) if (plugin.id.equals(id)) return plugin;
