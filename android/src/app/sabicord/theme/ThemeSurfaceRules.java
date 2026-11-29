@@ -112,11 +112,12 @@ public final class ThemeSurfaceRules {
             if (surfaces.optBoolean(name)) placement.add(name);
             else placement.remove(name);
         }
+        int floor = active.token("BACKGROUND_BASE_LOWEST", 0xff000000);
         for (String name : placement) {
             TreeSelector target = TARGETS.get(name);
             if (target == null) continue;
             int id = decorate.addArtwork(OWNER, target, artwork, background.opacity,
-                    background.dimming == null ? 0 : background.dimming);
+                    background.dimming == null ? 0 : background.dimming, floor);
             cleanup.add(() -> decorate.remove(OWNER, id));
         }
     }

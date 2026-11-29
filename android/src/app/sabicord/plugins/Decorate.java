@@ -48,14 +48,16 @@ public final class Decorate {
         final String owner;
         final TreeSelector selector;
         final Style style;
+        final Integer wallpaperFloor;
         volatile Bitmap image;
         volatile boolean ready;
 
-        Layer(String owner, TreeSelector selector, Style style, boolean ready) {
+        Layer(String owner, TreeSelector selector, Style style, boolean ready, Integer wallpaperFloor) {
             this.owner = owner;
             this.selector = selector;
             this.style = style;
             this.ready = ready;
+            this.wallpaperFloor = wallpaperFloor;
         }
     }
 
@@ -117,7 +119,7 @@ public final class Decorate {
     }
 
     public int add(String owner, TreeSelector selector, JSONObject options, File image) {
-        Layer layer = new Layer(owner, selector, new Style(options), image == null);
+        Layer layer = new Layer(owner, selector, new Style(options), image == null, null);
         int id = register(layer);
         if (image == null) requestRedraw();
         else images.execute(() -> {
@@ -132,8 +134,8 @@ public final class Decorate {
         return id;
     }
 
-    public int addArtwork(String owner, TreeSelector selector, Bitmap image, double opacity, double dim) {
-        Layer layer = new Layer(owner, selector, new Style(null, dim, 0, opacity, Float.NaN), true);
+    public int addArtwork(String owner, TreeSelector selector, Bitmap image, double opacity, double dim, int floor) {
+        Layer layer = new Layer(owner, selector, new Style(null, dim, 0, opacity, Float.NaN), true, floor);
         layer.image = image;
         int id = register(layer);
         requestRedraw();
@@ -200,7 +202,7 @@ public final class Decorate {
             if (own && target.matches(previous.target)) return;
             if (previous != null && view != previous.view) previous.restore();
             DecorationDrawable.Art art = new DecorationDrawable.Art(target.layer.style, target.layer.image,
-                    target.color, target.border, target.radius, view.getResources().getDisplayMetrics().density);
+                    target.color, target.border, target.radius, view, target.layer.wallpaperFloor);
             DecorationDrawable.Background drawable;
             if (own) {
                 drawable = previous.drawable;

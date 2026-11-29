@@ -12,6 +12,9 @@ import android.graphics.RectF;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
+import android.view.View;
+
+import app.sabicord.theme.WallpaperFrame;
 
 /** Drawing primitives for a decoration layered over a host view. */
 final class DecorationDrawable {
@@ -101,11 +104,18 @@ final class DecorationDrawable {
         private final Path clip = new Path();
         private final Rect source = new Rect();
         private final RectF area = new RectF();
+        private final View host;
+        private final Integer wallpaperFloor;
+        private final RectF frame = new RectF();
 
-        Art(Decorate.Style style, Bitmap bitmap, int baseColor, float border, float cornerRadius, float density) {
+        Art(Decorate.Style style, Bitmap bitmap, int baseColor, float border, float cornerRadius,
+                View host, Integer wallpaperFloor) {
             this.style = style;
             this.bitmap = bitmap;
             this.baseColor = baseColor;
+            this.host = host;
+            this.wallpaperFloor = wallpaperFloor;
+            float density = host.getResources().getDisplayMetrics().density;
             inset = border * density;
             radius = Math.max(0, cornerRadius * density - inset);
         }
@@ -123,9 +133,20 @@ final class DecorationDrawable {
                 paint.setAlpha(Math.round(style.opacity * 255));
                 canvas.drawRect(area, paint);
             } else if (bitmap != null) {
-                cover(bitmap.getWidth(), bitmap.getHeight(), area.width(), area.height());
-                paint.setAlpha(Math.round(style.opacity * 255));
-                canvas.drawBitmap(bitmap, source, area, paint);
+                int alpha = Math.round(style.opacity * 255);
+                if (wallpaperFloor != null) {
+                    if (alpha > 0) {
+                        WallpaperFrame.place(bitmap, host, frame);
+                        paint.setColor(wallpaperFloor | 0xff000000);
+                        canvas.drawRect(area, paint);
+                        paint.setAlpha(alpha);
+                        canvas.drawBitmap(bitmap, null, frame, paint);
+                    }
+                } else {
+                    cover(bitmap.getWidth(), bitmap.getHeight(), area.width(), area.height());
+                    paint.setAlpha(alpha);
+                    canvas.drawBitmap(bitmap, source, area, paint);
+                }
             }
             if (style.dim > 0) {
                 paint.setColor(baseColor | 0xff000000);

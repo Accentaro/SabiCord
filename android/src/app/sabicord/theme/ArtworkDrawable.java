@@ -7,10 +7,10 @@ import android.graphics.ColorFilter;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.view.View;
-import android.view.ViewParent;
 
 /**
  * A view background showing the part of a full-screen artwork that lies behind the view, so every surface painted
@@ -30,6 +30,7 @@ final class ArtworkDrawable extends Drawable {
     private final Paint floorPaint = new Paint();
     private final Paint overlayPaint = new Paint();
     private final Matrix matrix = new Matrix();
+    private final RectF frame = new RectF();
     private final BitmapShader shader;
 
     ArtworkDrawable(CompiledTheme theme, View host, Drawable original, int floor, int overlay) {
@@ -47,30 +48,13 @@ final class ArtworkDrawable extends Drawable {
 
     @Override
     public void draw(Canvas canvas) {
-        View root = host.getRootView();
-        float scale = Math.max((float) root.getWidth() / art.getWidth(), (float) root.getHeight() / art.getHeight());
-        float dx = (root.getWidth() - art.getWidth() * scale) / 2, dy = (root.getHeight() - art.getHeight() * scale) / 2;
-        int[] at = layoutPosition(host);
-        matrix.setScale(scale, scale);
-        matrix.postTranslate(dx - at[0], dy - at[1]);
+        WallpaperFrame.place(art, host, frame);
+        matrix.setScale(frame.width() / art.getWidth(), frame.height() / art.getHeight());
+        matrix.postTranslate(frame.left, frame.top);
         shader.setLocalMatrix(matrix);
         canvas.drawRect(getBounds(), floorPaint);
         canvas.drawRect(getBounds(), artPaint);
         if ((overlayPaint.getColor() >>> 24) > 0) canvas.drawRect(getBounds(), overlayPaint);
-    }
-
-    /** The view's position in its window from layout alone. */
-    private static int[] layoutPosition(View view) {
-        int x = 0, y = 0;
-        View current = view;
-        while (current != null) {
-            x += current.getLeft() - current.getScrollX();
-            y += current.getTop() - current.getScrollY();
-            ViewParent parent = current.getParent();
-            current = parent instanceof View ? (View) parent : null;
-        }
-        // The view's own scroll moves its content, not its background.
-        return new int[] {x + view.getScrollX(), y + view.getScrollY()};
     }
 
     @Override public void setAlpha(int alpha) { }

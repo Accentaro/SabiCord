@@ -36,7 +36,8 @@ builds install as updates. A Reseam patch target for `com.discord.phoenix` repla
   colour values in op batches in place and remaps `*Color` ints in chat rows. Valenced theme plugins become packages
   with `tools/theme-pack.mjs`; Vendetta and Bunny JSON themes import directly.
 - **Background.** Base surfaces stay opaque and paint the slice of the artwork behind them (`ArtworkDrawable` on the
-  host's views). No tree edits. Survives navigation and overlay headers.
+  host's views). Global and scoped wallpaper use the same window-wide crop. No tree edits. Survives navigation and
+  overlay headers.
 - **Named surface styles.** The compiler resolves palette references for the active base. The shared surface catalog
   binds these styles and scoped artwork to the same tree selectors that UI plugins use.
 - **Bases.** Light, Darker and Midnight need their own stock-colour sets; detect the active base from the guest's
