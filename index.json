@@ -1,0 +1,99 @@
+{
+  "format": 1,
+  "release": "0.1.0-beta.3",
+  "sourceCommit": "0ef1882d4798eae8c0792a9b19d1f1c647afeaf7",
+  "phoenixBuilds": [
+    357200
+  ],
+  "packages": [
+    {
+      "kind": "plugin",
+      "id": "dev.benjii.better-chatbox",
+      "version": "0.0.2",
+      "path": "packages/plugin/dev.benjii.better-chatbox/0.0.2.zip",
+      "size": 12455,
+      "sha256": "2b9f73db9e90e1ec53ecf94b0120eab5b4a5b7f924cf70ccfb1b2371bbdd8cb3",
+      "apiRange": ">=2 <3"
+    },
+    {
+      "kind": "plugin",
+      "id": "dev.benjii.better-embeds",
+      "version": "1.0.0",
+      "path": "packages/plugin/dev.benjii.better-embeds/1.0.0.zip",
+      "size": 5726,
+      "sha256": "dbb794e51091facb4a4e0a234a29a5ad7566f3dd7129ccba340ddd4eb98fbd3d",
+      "apiRange": ">=2 <3"
+    },
+    {
+      "kind": "plugin",
+      "id": "dev.benjii.better-you-bar",
+      "version": "0.0.1",
+      "path": "packages/plugin/dev.benjii.better-you-bar/0.0.1.zip",
+      "size": 8087,
+      "sha256": "31aaf4867ea37eb05f4e7516a12c4721383edacbc6458e7b671824fc83f3fb43",
+      "apiRange": ">=2 <3"
+    },
+    {
+      "kind": "plugin",
+      "id": "dev.benjii.clean-urls",
+      "version": "1.0.0",
+      "path": "packages/plugin/dev.benjii.clean-urls/1.0.0.zip",
+      "size": 7334,
+      "sha256": "b16f78678c7d9bc05639a63ba3b9484964d3db34ec49bd15909c664079947220",
+      "apiRange": ">=2 <3"
+    },
+    {
+      "kind": "plugin",
+      "id": "dev.benjii.declutter",
+      "version": "0.0.53",
+      "path": "packages/plugin/dev.benjii.declutter/0.0.53.zip",
+      "size": 28851,
+      "sha256": "b22ccce58d325f5276c0b07bb6f18d78c13edfb84e10dea2fc82252308b0d58f",
+      "apiRange": ">=2 <3"
+    },
+    {
+      "kind": "plugin",
+      "id": "dev.benjii.gif-providers",
+      "version": "1.1.0",
+      "path": "packages/plugin/dev.benjii.gif-providers/1.1.0.zip",
+      "size": 6132,
+      "sha256": "8b326a1dfe31698a17bd061c24b37461f8c51cece71dff37a6e73d0ac4c38a03",
+      "apiRange": ">=2 <3"
+    },
+    {
+      "kind": "plugin",
+      "id": "dev.benjii.global-badges",
+      "version": "1.0.0",
+      "path": "packages/plugin/dev.benjii.global-badges/1.0.0.zip",
+      "size": 7050,
+      "sha256": "cea5b53051429779e164c66bff1ff4d421f0a26e6d0ab30af00ab0c392048922",
+      "apiRange": ">=2 <3"
+    },
+    {
+      "kind": "plugin",
+      "id": "dev.benjii.gtci",
+      "version": "0.0.1",
+      "path": "packages/plugin/dev.benjii.gtci/0.0.1.zip",
+      "size": 3767,
+      "sha256": "49cc35216ac77b3666181ecec0639686ad4208556b55e79297f04e7f2661e45d",
+      "apiRange": ">=2 <3"
+    },
+    {
+      "kind": "plugin",
+      "id": "dev.benjii.quoter",
+      "version": "1.0.3",
+      "path": "packages/plugin/dev.benjii.quoter/1.0.3.zip",
+      "size": 102071,
+      "sha256": "dc7d97e578906482d29f1cb4907c18a274f85b302dbd9ec59327d049046eae38",
+      "apiRange": ">=2 <3"
+    },
+    {
+      "kind": "theme",
+      "id": "pdimu.highrose",
+      "version": "0.1.0-beta.3",
+      "path": "packages/theme/pdimu.highrose/0.1.0-beta.3.zip",
+      "size": 2924,
+      "sha256": "7550a91653aa201c7ae35df8af381410fad19b5cfcec906391370f6743261fe1"
+    }
+  ]
+}
