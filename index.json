@@ -89,6 +89,22 @@
     },
     {
       "kind": "theme",
+      "id": "benjii.dev.theme.nocturne",
+      "version": "1.1.7",
+      "path": "packages/theme/benjii.dev.theme.nocturne/1.1.7.zip",
+      "size": 260345,
+      "sha256": "4cea4803d08e45017a6657f4d7f65199466d789f65e394bf15afb0b34d8540fd"
+    },
+    {
+      "kind": "theme",
+      "id": "benjii.dev.theme.obsidian",
+      "version": "1.1.7",
+      "path": "packages/theme/benjii.dev.theme.obsidian/1.1.7.zip",
+      "size": 155275,
+      "sha256": "19001ab1f78310e618e7ed694d601e031bf0e9455f8818910feeaf1fef62eb12"
+    },
+    {
+      "kind": "theme",
       "id": "pdimu.highrose",
       "version": "0.1.0-beta.3",
       "path": "packages/theme/pdimu.highrose/0.1.0-beta.3.zip",
