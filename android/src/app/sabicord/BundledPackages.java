@@ -15,6 +15,10 @@ import app.sabicord.themes.Files;
 final class BundledPackages {
     private BundledPackages() {}
 
+    private static final String DECLUTTER = "dev.benjii.declutter";
+    private static final byte[] DECLUTTER_053_SCRIPT = java.util.Base64.getDecoder().decode(
+            "fpKLUFK5RSXqUgyj2KaA/dtPN/ObZ7VL0dUBeKzTt4w=");
+
     static void install(File root, PluginRepository plugins, Diagnostics diagnostics) {
         InputStream bundle = BundledPackages.class.getResourceAsStream("/assets/sabicord/bundled.zip");
         if (bundle == null) return;
@@ -28,9 +32,14 @@ final class BundledPackages {
                 String id = name.substring(slash + 1, name.length() - 4);
                 if (!Files.isPackageId(id)) continue;
                 File done = new File(root, "bundled/" + kind + "/" + id);
-                if (done.isFile()) continue;
                 try {
                     File target = new File(root, kind + "/packages/" + id);
+                    if (done.isFile()) {
+                        if (kind.equals("plugins") && DECLUTTER.equals(id) && isOriginalDeclutter(target)) {
+                            plugins.update(Files.read(zip), id, "0.0.53", "0.0.54", ">=2 <3");
+                        }
+                        continue;
+                    }
                     if (!target.exists()) seed(Files.read(zip), target, id, kind.equals("plugins") ? plugins : null);
                     Files.write(done, new byte[0]);
                 } catch (Exception error) {
@@ -40,6 +49,14 @@ final class BundledPackages {
         } catch (IOException error) {
             diagnostics.error("bundled packages", error);
         }
+    }
+
+    private static boolean isOriginalDeclutter(File target) throws Exception {
+        File script = new File(target, "index.js");
+        if (!script.isFile() || script.length() > 65536) return false;
+        byte[] content = java.nio.file.Files.readAllBytes(script.toPath());
+        return java.security.MessageDigest.isEqual(DECLUTTER_053_SCRIPT,
+                java.security.MessageDigest.getInstance("SHA-256").digest(content));
     }
 
     private static void seed(byte[] data, File target, String id, PluginRepository plugins) throws Exception {

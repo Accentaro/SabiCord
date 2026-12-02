@@ -3,7 +3,7 @@ import type { UiSelector } from '@sabicord/api'
 import { MemberProfile, Profile } from '@sabicord/ui/surfaces'
 
 const profilePagers = ['you-tab-pages', 'profile-tab-pages']
-const tabStripPath = [2, 0, 0, 0, 0] as const
+const tabStripPath = [2, 0, 0, 0, 0, 0] as const
 const youBar = { id: 'you_bar_profile_button', parents: 2 }
 
 export function hideProfileEffects(scope: NonNullable<typeof ui.scope>) {
@@ -57,12 +57,12 @@ export function hideProfileTabs(scope: NonNullable<typeof ui.scope>, includeMemb
 				parents: 2,
 				path: [...tabStripPath, index],
 				type: 'view',
-				descendant: { prop: 'text', value: title, parents: 2, type: 'view' },
+				descendant: { prop: 'accessibilityLabel', value: title, type: 'view' },
 			})
 			const target = { alternatives: [tab('Wishlist'), tab('Board')] }
 			remove.push(
 				ui.hide(target),
-				ui.hide(scope(target, { parents: 6, path: [3, 0, 0, index], type: 'view' })),
+				ui.hide(scope(target, { parents: 7, path: [3, 0, 0, index], type: 'view' })),
 			)
 		}
 		const collapseStrip = ui.hideIfChildCountAtMost

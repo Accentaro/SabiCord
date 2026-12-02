@@ -6,7 +6,7 @@
 	"author": "Benjii <463702169443368970>",
 	"contributors": ["kmmiio99o"],
 	"icon": "MagicWandIcon",
-	"version": "0.0.53",
+	"version": "0.0.54",
 	"dependencies": {
 		"sabicord.api": {
 			"version": ">=2 <3"
