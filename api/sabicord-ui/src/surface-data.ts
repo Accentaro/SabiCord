@@ -197,7 +197,6 @@ export const surfaceData = {
 					"id": "navigation.channel",
 					"family": true,
 					"path": [
-						0,
 						1
 					]
 				},
@@ -208,7 +207,6 @@ export const surfaceData = {
 					"id": "navigation.category",
 					"family": true,
 					"path": [
-						0,
 						0
 					]
 				},

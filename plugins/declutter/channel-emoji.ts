@@ -18,13 +18,14 @@ export function hideChannelEmoji(rewrite: RewriteText) {
 	const header = { ...headerSlot, requirePath: headerSlot.path }
 	const channel = ChannelList.slots.channel.selector
 	const row = ChannelList.slots.channelName.selector
+	const rowPath = row.path ?? []
 	const expandedVoiceTitlePath = [0, 0, 1, 0] as const
 	const expandedVoiceTitle = { ...row, path: expandedVoiceTitlePath, requirePath: expandedVoiceTitlePath }
 	const voicePrejoinTitle = { id: 'prejoin-header', path: [0, 1, 0, 0], type: 'text' } as const
 	const remove = [
-		rewrite(row, { text: emoji }),
+		rewrite({ ...row, requirePath: rowPath }, { text: emoji }),
 		rewrite(expandedVoiceTitle, { text: emoji }),
-		rewrite(channel, { accessibilityLabel: titlePrefix(row.path ?? [], true) }),
+		rewrite({ ...channel, requirePath: rowPath }, { accessibilityLabel: titlePrefix(rowPath, true) }),
 		rewrite({ ...channel, requirePath: expandedVoiceTitlePath, type: 'view' }, {
 			accessibilityLabel: titlePrefix(expandedVoiceTitlePath, true),
 		}),
