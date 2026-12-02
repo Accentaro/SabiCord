@@ -82,6 +82,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
     }
 
     private void start(XC_LoadPackage.LoadPackageParam param, File root) throws Exception {
+        PatchFactory.install(param.packageName, diagnostics);
         boolean devBridge = new File(root, "dev-bridge.key").isFile();
         PropTable props = PropTable.find(param.appInfo.sourceDir, buildKey(param), new File(root, "prop-table.txt"),
                 param.classLoader);
