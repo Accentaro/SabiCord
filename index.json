@@ -1,9 +1,10 @@
 {
   "format": 1,
   "release": "0.1.0-beta.3",
-  "sourceCommit": "0ef1882d4798eae8c0792a9b19d1f1c647afeaf7",
+  "sourceCommit": "e6e8a54efd0dd6c0d561802d913d6aede0a923fe",
   "phoenixBuilds": [
-    357200
+    357200,
+    358200
   ],
   "packages": [
     {
@@ -45,10 +46,10 @@
     {
       "kind": "plugin",
       "id": "dev.benjii.declutter",
-      "version": "0.0.53",
-      "path": "packages/plugin/dev.benjii.declutter/0.0.53.zip",
-      "size": 28851,
-      "sha256": "b22ccce58d325f5276c0b07bb6f18d78c13edfb84e10dea2fc82252308b0d58f",
+      "version": "0.0.54",
+      "path": "packages/plugin/dev.benjii.declutter/0.0.54.zip",
+      "size": 28895,
+      "sha256": "c52ecda3fbf126532b228d42af2e2906e95355799e12fc180ba569e9540bdd5d",
       "apiRange": ">=2 <3"
     },
     {
