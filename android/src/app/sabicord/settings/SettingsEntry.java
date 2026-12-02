@@ -36,8 +36,8 @@ import app.sabicord.bridge.Props;
 public final class SettingsEntry implements OpVisitor {
     /** The rows of our section. */
     public enum Row {
-        CUSTOMIZATION("Customization", "res://ic_mana_paintbrush_thick"),
-        PLUGINS("Plugins", "res://ic_mana_puzzle_piece_plus");
+        CUSTOMIZATION("Customization", "res://ic_mana_paintbrush_thin"),
+        PLUGINS("Plugins", "res://ic_mana_puzzle_piece");
 
         final String label;
         final String icon;
