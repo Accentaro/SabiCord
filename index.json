@@ -1,7 +1,7 @@
 {
   "format": 1,
-  "release": "0.1.0-beta.3",
-  "sourceCommit": "e6e8a54efd0dd6c0d561802d913d6aede0a923fe",
+  "release": "0.1.0-beta.5",
+  "sourceCommit": "fad4fa7a0c82c3e03475ceb5aad0df687dac380b",
   "phoenixBuilds": [
     357200,
     358200
@@ -12,8 +12,8 @@
       "id": "dev.benjii.better-chatbox",
       "version": "0.0.2",
       "path": "packages/plugin/dev.benjii.better-chatbox/0.0.2.zip",
-      "size": 12455,
-      "sha256": "2b9f73db9e90e1ec53ecf94b0120eab5b4a5b7f924cf70ccfb1b2371bbdd8cb3",
+      "size": 12451,
+      "sha256": "ba21dc9dfb0dca00e5a7e4f74f8aec79d19ea5b79ed8c83c925e20d6fb3e9c01",
       "apiRange": ">=2 <3"
     },
     {
@@ -30,8 +30,8 @@
       "id": "dev.benjii.better-you-bar",
       "version": "0.0.1",
       "path": "packages/plugin/dev.benjii.better-you-bar/0.0.1.zip",
-      "size": 8087,
-      "sha256": "31aaf4867ea37eb05f4e7516a12c4721383edacbc6458e7b671824fc83f3fb43",
+      "size": 8083,
+      "sha256": "9776fd5f0de2618494e711c02a3574c61e4b39cb5972a67180f4fd061f7886f3",
       "apiRange": ">=2 <3"
     },
     {
@@ -63,20 +63,20 @@
     },
     {
       "kind": "plugin",
-      "id": "dev.benjii.global-badges",
-      "version": "1.0.0",
-      "path": "packages/plugin/dev.benjii.global-badges/1.0.0.zip",
-      "size": 7050,
-      "sha256": "cea5b53051429779e164c66bff1ff4d421f0a26e6d0ab30af00ab0c392048922",
-      "apiRange": ">=2 <3"
-    },
-    {
-      "kind": "plugin",
       "id": "dev.benjii.gtci",
       "version": "0.0.1",
       "path": "packages/plugin/dev.benjii.gtci/0.0.1.zip",
       "size": 3767,
       "sha256": "49cc35216ac77b3666181ecec0639686ad4208556b55e79297f04e7f2661e45d",
+      "apiRange": ">=2 <3"
+    },
+    {
+      "kind": "plugin",
+      "id": "dev.benjii.global-badges",
+      "version": "1.0.0",
+      "path": "packages/plugin/dev.benjii.global-badges/1.0.0.zip",
+      "size": 7050,
+      "sha256": "cea5b53051429779e164c66bff1ff4d421f0a26e6d0ab30af00ab0c392048922",
       "apiRange": ">=2 <3"
     },
     {
@@ -87,6 +87,14 @@
       "size": 102071,
       "sha256": "dc7d97e578906482d29f1cb4907c18a274f85b302dbd9ec59327d049046eae38",
       "apiRange": ">=2 <3"
+    },
+    {
+      "kind": "theme",
+      "id": "pdimu.highrose",
+      "version": "0.1.0-beta.5",
+      "path": "packages/theme/pdimu.highrose/0.1.0-beta.5.zip",
+      "size": 37234,
+      "sha256": "16ab867842af3890a1dcd5e3004db54e87e8d937a8801ae113bdcb164853cdf7"
     },
     {
       "kind": "theme",
@@ -103,14 +111,6 @@
       "path": "packages/theme/benjii.dev.theme.obsidian/1.1.7.zip",
       "size": 155275,
       "sha256": "19001ab1f78310e618e7ed694d601e031bf0e9455f8818910feeaf1fef62eb12"
-    },
-    {
-      "kind": "theme",
-      "id": "pdimu.highrose",
-      "version": "0.1.0-beta.3",
-      "path": "packages/theme/pdimu.highrose/0.1.0-beta.3.zip",
-      "size": 2924,
-      "sha256": "7550a91653aa201c7ae35df8af381410fad19b5cfcec906391370f6743261fe1"
     }
   ]
 }

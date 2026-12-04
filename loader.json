@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "release": "0.1.0-beta.5",
+  "sourceCommit": "fad4fa7a0c82c3e03475ceb5aad0df687dac380b",
+  "phoenixBuilds": [
+    357200,
+    358200
+  ],
+  "moduleSha256": "901baf7f4d37c114b2755b839bdff88f8d6bf1a0b20afec2a29954a453935f79"
+}
