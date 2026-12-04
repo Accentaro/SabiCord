@@ -10,7 +10,8 @@ sha256=28bcd89aa3683fd2a946537e5ce3f11cc46b5cbf3383c7561aaef3df5ff9f1dd
 here="$(cd "$(dirname "$0")" && pwd)"
 out="$here/../build/native"
 src="$out/quickjs-$version"
-ndk="$(ls -d "$HOME"/AppData/Local/Android/Sdk/ndk/* | sort -V | tail -1)"
+sdk="${ANDROID_HOME:-$HOME/AppData/Local/Android/Sdk}"
+ndk="${ANDROID_NDK_HOME:-$(ls -d "$sdk"/ndk/* | sort -V | tail -1)}"
 clang="$ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android28-clang.cmd"
 
 mkdir -p "$out/arm64-v8a"

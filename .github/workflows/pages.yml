@@ -1,0 +1,97 @@
+name: Publish Sabicord to Pages
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sabicord-pages-release
+
+jobs:
+  publish:
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require a tag from main
+        run: |
+          git fetch origin main:refs/remotes/origin/main
+          git merge-base --is-ancestor HEAD origin/main
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: pages-output
+          token: ${{ secrets.SABICORD_PAGES_TOKEN }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25.0.2'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Android build tools
+        run: |
+          sdk=$(cygpath -u "$ANDROID_HOME")
+          "$sdk/cmdline-tools/latest/bin/sdkmanager.bat" 'platforms;android-36' 'build-tools;36.1.0' 'ndk;28.2.13676358'
+          xposed="$HOME/.gradle/caches/modules-2/files-2.1/de.robv.android.xposed/api/82/pinned"
+          mkdir -p "$xposed"
+          curl --fail --silent --show-error --location https://api.xposed.info/de/robv/android/xposed/api/82/api-82.jar -o "$xposed/api-82.jar"
+          echo "f48c635f1c7469fdec0e00ad2ea0b7a6b2f5b55065784a35b7ca3a84615e8e25  $xposed/api-82.jar" | sha256sum -c -
+          echo "ANDROID_NDK_HOME=$sdk/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          npm ci --prefix tools
+      - name: Build loader and stage add-ons
+        env:
+          SABICORD_SIGNING_KEY_BASE64: ${{ secrets.SABICORD_SIGNING_KEY_BASE64 }}
+          SABICORD_SIGNING_PASSWORD: ${{ secrets.SABICORD_SIGNING_PASSWORD }}
+          SABICORD_UPDATE_SITE: https://accentaro.github.io/SabiCord/
+        run: |
+          test -n "$SABICORD_SIGNING_KEY_BASE64" && test -n "$SABICORD_SIGNING_PASSWORD"
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$SABICORD_SIGNING_KEY_BASE64" | base64 -d > "$key"
+          export SABICORD_SIGNING_KEY="$key"
+          export SABICORD_BUNDLED_PACKAGES="$PWD/build/pages/bundled.zip"
+          release="${GITHUB_REF_NAME#v}"
+          python tools/stage-pages.py "$release" pages-output "$SABICORD_BUNDLED_PACKAGES"
+          bash tools/build.sh module
+          python tools/stage-pages.py "$release" pages-output "$SABICORD_BUNDLED_PACKAGES" --module build/module/module.apk
+      - name: Publish the staged release
+        run: |
+          git -C pages-output config user.name 'github-actions[bot]'
+          git -C pages-output config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -C pages-output add loader.json loaders index.json packages
+          git -C pages-output diff --cached --quiet && exit 0
+          git -C pages-output commit -m "Publish Sabicord ${GITHUB_REF_NAME}"
+          git -C pages-output push origin HEAD:gh-pages
+      - name: Verify the deployed release
+        shell: pwsh
+        run: |
+          $site = 'https://accentaro.github.io/SabiCord/'
+          $expected = Get-Content pages-output/loader.json -Raw | ConvertFrom-Json
+          for ($attempt = 0; $attempt -lt 36; $attempt++) {
+            try {
+              $loader = Invoke-RestMethod ($site + 'loader.json?sha=' + $env:GITHUB_SHA)
+              $catalog = Invoke-RestMethod ($site + 'index.json?sha=' + $env:GITHUB_SHA)
+              if ($loader.sourceCommit -eq $env:GITHUB_SHA -and $catalog.sourceCommit -eq $env:GITHUB_SHA -and
+                  $loader.moduleSha256 -eq $expected.moduleSha256 -and $catalog.release -eq $expected.release) {
+                $file = Join-Path $env:RUNNER_TEMP 'published-loader.apk'
+                Invoke-WebRequest ($site + 'loaders/' + $expected.moduleSha256 + '.apk') -OutFile $file
+                if ((Get-FileHash $file).Hash -ne $expected.moduleSha256) { throw 'Published loader checksum mismatch' }
+                exit 0
+              }
+            } catch {
+              Write-Host $_.Exception.Message
+            }
+            Start-Sleep 10
+          }
+          throw 'The tagged loader and catalog did not become available on Pages'

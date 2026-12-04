@@ -50,3 +50,15 @@ before loading the new bundle. Packages up to 6 MiB fit in the development reque
 `rule` takes `selector`, `action` (`patch`, `add` or `hide`) and optional `data`. It registers a temporary rule for
 15 seconds. `events` starts a 15-second trace and returns events from the previous window. Entries contain only a
 node ID and event name. `eval` takes a `code` string and returns the result from QuickJS.
+
+## Tagged Pages releases
+
+Configure GitHub Pages to publish from the root of gh-pages. Add repository Actions
+secrets SABICORD_SIGNING_KEY_BASE64 and SABICORD_SIGNING_PASSWORD for the existing
+loader signing key. Add SABICORD_PAGES_TOKEN with write access to this repository's
+contents so the branch update triggers a Pages build.
+
+A v-prefixed version tag on main builds the loader, packages all tracked add-ons
+and the two pinned theme ports, and publishes the loader and catalog together.
+Keep the pinned theme ZIPs on gh-pages. Discord APKs are supplied by the user
+during installation and are never inputs to this workflow.

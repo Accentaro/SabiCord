@@ -9,15 +9,15 @@ target="${1:?usage: build.sh module | build.sh <emulator|device> [phoenix.apk]}"
 here="$(cd "$(dirname "$0")" && pwd)"
 module="$here/../android"
 out="$here/../build/android"
-key="$here/../.local/signing/sabicord-dev.p12"
+key="${SABICORD_SIGNING_KEY:-$here/../.local/signing/sabicord-dev.p12}"
 
-sdk="$HOME/AppData/Local/Android/Sdk"
+sdk="${ANDROID_HOME:-$HOME/AppData/Local/Android/Sdk}"
 build_tools="$sdk/build-tools/36.1.0"
 android_jar="$(cygpath -w "$sdk/platforms/android-36/android.jar")"
 xposed_jar="$(cygpath -w "$(ls "$HOME"/.gradle/caches/modules-2/files-2.1/de.robv.android.xposed/api/82/*/api-82.jar | head -1)")"
-jdk="/c/Program Files/Java/jdk-25/bin"
+export JAVA_HOME="${JAVA_HOME:-C:/Program Files/Java/jdk-25}"
+jdk="$(cygpath -u "$JAVA_HOME")/bin"
 lspatch_jar="$here/../../Valence/ValenceBundle/android/patches/build/reseam/stage/discord-patches.jar"
-export JAVA_HOME="C:/Program Files/Java/jdk-25"
 
 case "$target" in
 	module) out="$here/../build/module" ;;
@@ -26,7 +26,7 @@ case "$target" in
 	*) echo "unknown target: $target" >&2; exit 2 ;;
 esac
 [ -f "$key" ] || { echo "missing signing key: $key" >&2; exit 1; }
-password="$(cat "$(dirname "$key")/password")"  # machine-only, next to the key
+password="${SABICORD_SIGNING_PASSWORD:-$(cat "$(dirname "$key")/password")}"  # machine-only, next to the key
 if [ "$target" != module ]; then
 	apk="${2:-$HOME/Downloads/discord-357200-phoenix-unlock-side.apk}"
 	[ -f "$apk" ] || { echo "missing Phoenix APK: $apk" >&2; exit 1; }
