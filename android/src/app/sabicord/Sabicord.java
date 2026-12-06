@@ -1,5 +1,7 @@
 package app.sabicord;
 
+import android.app.Application;
+import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -75,9 +77,29 @@ public final class Sabicord implements IXposedHookLoadPackage {
         if (!root.isDirectory() && !root.mkdirs()) return;
         diagnostics = new Diagnostics(new File(root, "diagnostics.txt"));
         try {
+            preparePhoenixLaunch();
             start(param, root);
         } catch (Throwable error) {
             diagnostics.error("start failed; Sabicord is off", error);
+        }
+    }
+
+    private void preparePhoenixLaunch() {
+        try {
+            XposedHelpers.findAndHookMethod(Application.class, "attach", Context.class, new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam call) {
+                    Context context = (Context) call.args[0];
+                    var prefs = context.getSharedPreferences("discord_fat_client", Context.MODE_PRIVATE);
+                    // Set the same local preference as Discord's launcher switch once, preserving its fallback.
+                    if (prefs.getBoolean("sabicord_phoenix_default_applied", false)) return;
+                    boolean saved = prefs.edit().putString("launch_client", "phoenix")
+                        .putBoolean("sabicord_phoenix_default_applied", true).commit();
+                    if (saved) diagnostics.info("Selected Phoenix for first Sabicord launch");
+                    else diagnostics.error("Could not select Phoenix", new java.io.IOException("Preference write failed"));
+                }
+            });
+        } catch (Throwable error) {
+            diagnostics.error("Could not register Phoenix launch preference", error);
         }
     }
 

@@ -8,7 +8,7 @@ import subprocess
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILDS = [357200, 358200]
+BUILDS = [357200, 358200, 358207]
 PORTS = {
     "benjii.dev.theme.nocturne": "4cea4803d08e45017a6657f4d7f65199466d789f65e394bf15afb0b34d8540fd",
     "benjii.dev.theme.obsidian": "19001ab1f78310e618e7ed694d601e031bf0e9455f8818910feeaf1fef62eb12",
@@ -44,7 +44,7 @@ def stage(args):
         loaders = args.site / "loaders"
         loaders.mkdir(exist_ok=True)
         (loaders / (digest + ".apk")).write_bytes(data)
-        write_json(args.site / "loader.json", dict(metadata, moduleSha256=digest))
+        write_json(args.site / "loader.json", dict(metadata, moduleSha256=digest, phoenixActivationBuilds=[358200]))
         return
 
     args.bundle.parent.mkdir(parents=True, exist_ok=True)
