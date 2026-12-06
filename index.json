@@ -1,10 +1,11 @@
 {
   "format": 1,
-  "release": "0.1.0-beta.5",
-  "sourceCommit": "fad4fa7a0c82c3e03475ceb5aad0df687dac380b",
+  "release": "0.1.0-beta.6",
+  "sourceCommit": "90474b514f5c5aae6b3ce2d57c47eb09572c789d",
   "phoenixBuilds": [
     357200,
-    358200
+    358200,
+    358207
   ],
   "packages": [
     {
@@ -91,10 +92,10 @@
     {
       "kind": "theme",
       "id": "pdimu.highrose",
-      "version": "0.1.0-beta.5",
-      "path": "packages/theme/pdimu.highrose/0.1.0-beta.5.zip",
+      "version": "0.1.0-beta.6",
+      "path": "packages/theme/pdimu.highrose/0.1.0-beta.6.zip",
       "size": 37234,
-      "sha256": "16ab867842af3890a1dcd5e3004db54e87e8d937a8801ae113bdcb164853cdf7"
+      "sha256": "ed1c1cf3a058490e1a40fe21b48696ab4a5691bfd1d2e552c4cfa8ee33874c2e"
     },
     {
       "kind": "theme",
