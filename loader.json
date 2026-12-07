@@ -1,13 +1,13 @@
 {
   "format": 1,
-  "release": "0.1.0-beta.6",
-  "sourceCommit": "90474b514f5c5aae6b3ce2d57c47eb09572c789d",
+  "release": "0.1.0-beta.7",
+  "sourceCommit": "05be0f7246f9680b37e4f67dc4313e34fc7e6949",
   "phoenixBuilds": [
     357200,
     358200,
     358207
   ],
-  "moduleSha256": "0951fe1d01fe996aa0cd68e227eb82328413f53ea2485c18f7f4ade6a99eb7c0",
+  "moduleSha256": "7592ca25af987b9aafd88263a5d7ec931653946c9ca395ba335ea9bd16e6ad2f",
   "phoenixActivationBuilds": [
     358200
   ]
