@@ -34,7 +34,7 @@ public final class MessageHook {
     }
 
     public void install(ClassLoader loader) {
-        XposedHelpers.findAndHookMethod("com.discord.nativeapp.bridge.GuestHost", loader, "invoke", byte[].class, new XC_MethodHook() {
+        XposedHelpers.findAndHookMethod(app.sabicord.HostBridge.find("GuestHost", loader), "invoke", byte[].class, new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam call) {
                 GifProviders providers = runtime.gifProviders();

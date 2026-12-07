@@ -169,7 +169,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
         }
         // Dev Tools show for staff accounts only: the signed-in user's flags get the staff bit on their way to Phoenix.
         if (!Perf.skip("staff")) try {
-            XposedHelpers.findAndHookMethod("com.discord.nativeapp.bridge.WasmRuntime", param.classLoader, "nativeDispatch",
+            XposedHelpers.findAndHookMethod(HostBridge.find("WasmRuntime", param.classLoader), "nativeDispatch",
                     long.class, byte[].class, new XC_MethodHook() {
                         @Override
                         protected void beforeHookedMethod(MethodHookParam call) {
@@ -196,7 +196,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
         if (chat != null || !Perf.skip("theme")) {
             app.sabicord.plugins.ChatBridge bridge = chat;
             try {
-                XposedHelpers.findAndHookMethod("com.discord.nativeapp.bridge.WasmRuntime", param.classLoader, "nativeDispatch",
+                XposedHelpers.findAndHookMethod(HostBridge.find("WasmRuntime", param.classLoader), "nativeDispatch",
                         long.class, byte[].class, new XC_MethodHook() {
                             @Override
                             protected void beforeHookedMethod(MethodHookParam call) {
@@ -306,7 +306,7 @@ public final class Sabicord implements IXposedHookLoadPackage {
         Perf.lap(diagnostics, "rest of start");
         diagnostics.info("started: " + props.size() + " props, theme " + themes.activeName());
 
-        if (!Perf.skip("ops")) XposedHelpers.findAndHookMethod("com.discord.nativeapp.bridge.GuestHost", param.classLoader, "applyOps",
+        if (!Perf.skip("ops")) XposedHelpers.findAndHookMethod(HostBridge.find("GuestHost", param.classLoader), "applyOps",
                 byte[].class, int.class, new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam call) {
